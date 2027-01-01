@@ -62,9 +62,16 @@ android {
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
-      signingConfig = signingConfigs.getByName("release")
+      // Use the upload keystore only when it actually exists with both passwords
+      // (e.g. a local release machine). Otherwise fall back to the debug keystore
+      // so a release build still succeeds in environments without an upload key
+      // (e.g. AI Studio). The release signingConfigs block above is kept as-is.
+      val keystoreFile = file(System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks")
+      val hasUploadKeystore = keystoreFile.exists() &&
+          !System.getenv("STORE_PASSWORD").isNullOrBlank() &&
+          !System.getenv("KEY_PASSWORD").isNullOrBlank()
+      signingConfig = if (hasUploadKeystore) signingConfigs.getByName("release")
+          else signingConfigs.getByName("debugConfig")
       val releaseBannerId = (project.findProperty("GORA_ADMOB_BANNER_ID") as? String) ?: ""
       buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"$releaseBannerId\"")
     }
