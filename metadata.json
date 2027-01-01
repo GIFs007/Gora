@@ -1,0 +1,6 @@
+{
+  "name": "Gora",
+  "description": "Fast, private Cloudflare WARP (WireGuard) VPN for Android with endpoint scanning, split tunneling, DNS modes, and live telemetry.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

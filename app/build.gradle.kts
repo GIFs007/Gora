@@ -1,0 +1,185 @@
+import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+
+plugins {
+  alias(libs.plugins.android.application)
+  alias(libs.plugins.kotlin.compose)
+  alias(libs.plugins.google.devtools.ksp)
+  alias(libs.plugins.secrets)
+  alias(libs.plugins.google.services)
+}
+
+android {
+  namespace = "com.example"
+  compileSdk { version = release(37) { minorApiLevel = 0 } }
+
+  defaultConfig {
+    applicationId = "com.gora.vpn"
+    minSdk = 24
+    targetSdk = 37
+    versionCode = 1
+    versionName = "1.0.0"
+
+    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    // Monetization & update config (spec §13.2.1) — override via Gradle properties in release
+    val checkoutUrl = (project.findProperty("GORA_CHECKOUT_URL") as? String) ?: ""
+    val priceLabel = (project.findProperty("GORA_PRICE_LABEL") as? String) ?: "$4.99"
+    val storeName = (project.findProperty("GORA_STORE_NAME") as? String) ?: "Gora Store"
+    val licensePublicKey = (project.findProperty("GORA_LICENSE_PUBLIC_KEY") as? String) ?: ""
+    val licenseCheckUrl = (project.findProperty("GORA_LICENSE_CHECK_URL") as? String) ?: ""
+    val githubRepo = (project.findProperty("GORA_GITHUB_REPO") as? String) ?: "gora-vpn/gora-android"
+    val adsEnabled = ((project.findProperty("GORA_ADS_ENABLED") as? String) ?: "true").toBoolean()
+
+    buildConfigField("boolean", "ADS_ENABLED", "$adsEnabled")
+    buildConfigField("String", "CHECKOUT_URL", "\"$checkoutUrl\"")
+    buildConfigField("String", "PRICE_LABEL", "\"$priceLabel\"")
+    buildConfigField("String", "STORE_NAME", "\"$storeName\"")
+    buildConfigField("String", "LICENSE_PUBLIC_KEY", "\"$licensePublicKey\"")
+    buildConfigField("String", "LICENSE_CHECK_URL", "\"$licenseCheckUrl\"")
+    buildConfigField("String", "GITHUB_REPO", "\"$githubRepo\"")
+  }
+
+  // Do not remove or modify these signingConfigs. They are necessary for building, installing,
+  // and updating Android apps in AI Studio.
+  signingConfigs {
+    create("release") {
+      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
+      storeFile = file(keystorePath)
+      storePassword = System.getenv("STORE_PASSWORD")
+      keyAlias = "upload"
+      keyPassword = System.getenv("KEY_PASSWORD")
+    }
+    create("debugConfig") {
+      storeFile = file("${rootDir}/debug.keystore")
+      storePassword = "android"
+      keyAlias = "androiddebugkey"
+      keyPassword = "android"
+    }
+  }
+
+  buildTypes {
+    release {
+      isCrunchPngs = false
+      isMinifyEnabled = false
+      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
+      // AI Studio.
+      signingConfig = signingConfigs.getByName("release")
+      val releaseBannerId = (project.findProperty("GORA_ADMOB_BANNER_ID") as? String) ?: ""
+      buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"$releaseBannerId\"")
+    }
+    debug {
+      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
+      // AI Studio.
+      signingConfig = signingConfigs.getByName("debugConfig")
+      // Google's published test anchored adaptive banner unit ID (debug builds only)
+      buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"ca-app-pub-3940256099942544/9214589741\"")
+    }
+  }
+  compileOptions {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+    isCoreLibraryDesugaringEnabled = true
+  }
+  buildFeatures {
+    compose = true
+    buildConfig = true
+  }
+  testOptions { unitTests { isIncludeAndroidResources = true } }
+  dependenciesInfo {
+    includeInApk = false
+    includeInBundle = true
+  }
+  packaging {
+    jniLibs {
+      // Compress libbox.so inside the APK so streaming/device installs stay well under size limits
+      // while keeping all ABIs intact (Android extracts the native libs on install).
+      useLegacyPackaging = true
+      // Only pure-Java com.wireguard.crypto.KeyPair is used; the VPN tunnel runs via libbox.so.
+      // Drop legacy 32-bit x86 so the APK stays well under 100 MB for device/emulator installs.
+      excludes += listOf("**/libwg.so", "**/libwg-go.so", "**/libwg-quick.so", "lib/x86/**")
+    }
+  }
+}
+
+// Configure the Secrets Gradle Plugin to use .env and .env.example files
+// to match the convention used in Web projects.
+secrets {
+  propertiesFileName = ".env"
+  defaultPropertiesFileName = ".env.example"
+  ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+}
+
+googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
+
+// Some unused dependencies are commented out below instead of being removed.
+// This makes it easy to add them back in the future if needed.
+dependencies {
+  implementation(platform(libs.androidx.compose.bom))
+  // implementation(platform(libs.firebase.bom))
+  // implementation(libs.accompanist.permissions)
+  implementation(libs.androidx.activity.compose)
+  // implementation(libs.androidx.camera.camera2)
+  // implementation(libs.androidx.camera.core)
+  // implementation(libs.androidx.camera.lifecycle)
+  // implementation(libs.androidx.camera.view)
+  implementation(libs.androidx.compose.material.icons.core)
+  implementation(libs.androidx.compose.material.icons.extended)
+  implementation(libs.androidx.compose.material3)
+  implementation(libs.androidx.compose.ui)
+  implementation(libs.androidx.compose.ui.graphics)
+  implementation(libs.androidx.compose.ui.tooling.preview)
+  implementation(libs.androidx.core.ktx)
+  implementation(libs.androidx.datastore.preferences)
+  implementation(libs.androidx.lifecycle.runtime.compose)
+  implementation(libs.androidx.lifecycle.runtime.ktx)
+  implementation(libs.androidx.lifecycle.viewmodel.compose)
+  implementation(libs.androidx.navigation.compose)
+  // implementation(libs.androidx.room.ktx)
+  // implementation(libs.androidx.room.runtime)
+  implementation(libs.coil.compose)
+  implementation(libs.converter.moshi)
+  // implementation(libs.firebase.ai)
+  // Uncomment to use Firestore:
+  // implementation(libs.firebase.firestore)
+
+  // Uncomment ALL FOUR of the following dependencies together to use Firebase Auth and Google
+  // Sign-In via Credential Manager:
+  // implementation(libs.firebase.auth)
+  // implementation(libs.androidx.credentials)
+  // implementation(libs.androidx.credentials.play.services)
+  // implementation(libs.googleid)
+  // implementation(libs.firebase.appcheck.recaptcha)
+  // implementation(libs.firebase.appcheck.debug)
+  implementation(libs.kotlinx.coroutines.android)
+  implementation(libs.kotlinx.coroutines.core)
+  implementation(libs.logging.interceptor)
+  implementation(libs.moshi.kotlin)
+  implementation(libs.okhttp)
+  // implementation(libs.play.services.location)
+  implementation(libs.retrofit)
+  implementation(libs.wireguard.tunnel)
+  implementation(libs.libbox.android)
+  implementation(libs.play.services.ads)
+  implementation(libs.ump)
+  implementation(libs.androidx.browser)
+  implementation(libs.bouncycastle)
+  // Play Billing disabled per MY-APP-SPEC.md v1.1 (uses external checkout + offline Ed25519 license codes)
+  // implementation(libs.billing.ktx)
+  coreLibraryDesugaring(libs.desugar.jdk.libs)
+  testImplementation(libs.androidx.compose.ui.test.junit4)
+  testImplementation(libs.androidx.core)
+  testImplementation(libs.androidx.junit)
+  testImplementation(libs.junit)
+  testImplementation(libs.kotlinx.coroutines.test)
+  testImplementation(libs.robolectric)
+  androidTestImplementation(platform(libs.androidx.compose.bom))
+  androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+  androidTestImplementation(libs.androidx.espresso.core)
+  androidTestImplementation(libs.androidx.junit)
+  androidTestImplementation(libs.androidx.runner)
+  debugImplementation(libs.androidx.compose.ui.test.manifest)
+  debugImplementation(libs.androidx.compose.ui.tooling)
+  // "ksp"(libs.androidx.room.compiler)
+  "ksp"(libs.moshi.kotlin.codegen)
+}

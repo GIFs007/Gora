@@ -1,0 +1,220 @@
+<resources>
+    <string name="app_name">Gora</string>
+    <string name="brand_tagline">WARP • TUN • Proxy</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">ပင်မ</string>
+    <string name="nav_servers">ဆာဗာ</string>
+    <string name="nav_rules">စည်းမျဉ်း</string>
+    <string name="nav_settings">ဆက်တင်</string>
+
+    <!-- VPN Status -->
+    <string name="status_disconnected">ပိတ်ထားသည်</string>
+    <string name="status_registering">မှတ်ပုံတင်နေ…</string>
+    <string name="status_scanning">စစ်ဆေးနေ…</string>
+    <string name="status_connecting">ချိတ်ဆက်နေ…</string>
+    <string name="status_reconnecting">ပြန်ချိတ်နေ…</string>
+    <string name="status_connected">ကာကွယ်ပြီး</string>
+    <string name="status_disconnecting">ရပ်တန့်နေ…</string>
+    <string name="status_error">အမှားအယွင်း</string>
+
+    <!-- Connectivity Self-Test -->
+    <string name="conn_check_idle">အသင့်ဖြစ်ပြီ</string>
+    <string name="conn_check_checking">အင်တာနက် စစ်ဆေးနေ…</string>
+    <string name="conn_check_verified">အင်တာနက် ရရှိပါပြီ</string>
+    <string name="conn_check_degraded">လမ်းကြောင်းမရှိ — ဆာဗာပြောင်းပါ</string>
+
+    <!-- Home Cockpit -->
+    <string name="tap_to_connect">ကာကွယ်ရန် နှိပ်ပါ</string>
+    <string name="tap_to_disconnect">ဖြတ်တောက်ရန် နှိပ်ပါ</string>
+    <string name="session_duration">ကြာချိန်</string>
+    <string name="traffic_download">ဒေါင်းလုဒ်</string>
+    <string name="traffic_upload">အပ်လုဒ်</string>
+    <string name="current_latency">Ping</string>
+    <string name="live_throughput">လက်ရှိ မြန်နှုန်း</string>
+    <string name="exit_ip_title">ထွက်ရှိ IP</string>
+    <string name="exit_ip_hint">cloudflare.com/cdn-cgi/trace မှ အတည်ပြုထားသည်</string>
+    <string name="exit_ip_unknown">စစ်ဆေးရန် ချိတ်ဆက်ပါ</string>
+    <string name="warp_status_on">WARP</string>
+    <string name="warp_status_plus">WARP+</string>
+    <string name="warp_status_off">တိုက်ရိုက်</string>
+    <string name="active_endpoint_label">Endpoint</string>
+    <string name="dns_badge_label">DNS</string>
+    <string name="proxy_ports_label">Local Proxy</string>
+    <string name="mode_tun">TUN VPN</string>
+    <string name="mode_socks">SOCKS5</string>
+    <string name="mode_http">HTTP</string>
+    <string name="mode_adblock">ကြော်ငြာပိတ်</string>
+    <string name="network_wifi">Wi-Fi</string>
+    <string name="network_mobile">SIM ဒေတာ</string>
+    <string name="network_other">ကွန်ရက်</string>
+    <string name="network_none">အော့ဖ်လိုင်း</string>
+    <string name="action_retry">ပြန်ကြိုးစား</string>
+    <string name="action_refresh_trace">IP ပြန်စစ်</string>
+    <string name="copied_to_clipboard">ကူးယူပြီး: %1$s</string>
+
+    <!-- Servers / Nodes -->
+    <string name="servers_title">WARP ဆာဗာများ</string>
+    <string name="servers_honest_banner_title">ဦးစားပေး Endpoint (အကောင်းဆုံး ကြိုးစားချိတ်ဆက်မှု)</string>
+    <string name="servers_honest_banner_body">အခမဲ့ Cloudflare WARP သည် အနီးဆုံး Cloudflare ဆာဗာမှတစ်ဆင့် ချိတ်ဆက်ပေးပြီး နိုင်ငံအတိအကျ ရွေးချယ်မှုကို အာမမခံပါ။ ချိတ်ဆက်ပြီးပါက အမှန်တကယ် IP နှင့် နိုင်ငံကို ပင်မစာမျက်နှာတွင် ပြသပေးပါမည်။</string>
+    <string name="scan_endpoints">စစ်ဆေး</string>
+    <string name="scanning_progress">စစ်ဆေးနေသည် %1$d / %2$d…</string>
+    <string name="custom_endpoint_title">ကိုယ်ပိုင် Endpoint</string>
+    <string name="custom_endpoint_placeholder">ဥပမာ 162.159.192.1:2408</string>
+    <string name="custom_endpoint_apply">ထည့်မည်</string>
+    <string name="custom_endpoint_invalid">မှန်ကန်သော IP:port ထည့်ပါ (1–65535)</string>
+    <string name="endpoint_auto_best">အလိုအလျောက် (အမြန်ဆုံး)</string>
+    <string name="endpoint_premium_badge">အမြန်</string>
+    <string name="endpoint_locked_title">အမြန်ဆုံး Endpoint များ</string>
+    <string name="endpoint_locked_desc">ကြော်ငြာတိုကြည့်၍ ၃ နာရီ ဖွင့်ပါ သို့မဟုတ် Gora Pro သို့ အဆင့်မြှင့်ပါ။</string>
+    <string name="endpoint_unlocked_timer">ဖွင့်ပြီး • %1$s ကျန်</string>
+    <string name="watch_ad_unlock">ဖွင့်မည် (3h)</string>
+    <string name="unlock_ad_loading">ရယူနေ…</string>
+    <string name="unlock_ad_unavailable">လတ်တလော ကြော်ငြာ မရရှိနိုင်ပါ။</string>
+    <string name="endpoint_unreachable">မတုံ့ပြန်</string>
+    <string name="endpoint_ms">%1$d ms</string>
+    <string name="endpoint_last_scanned">စစ်ဆေးချိန် %1$s</string>
+    <string name="endpoint_never_scanned">RTT တိုင်းတာရန် စစ်ဆေး ကိုနှိပ်ပါ</string>
+    <string name="remote_config_synced">အပ်ဒိတ်ပြီး</string>
+    <string name="remote_config_fallback">မူလစာရင်း</string>
+    <string name="pro_badge">PRO</string>
+    <string name="ad_label">ကြော်ငြာ</string>
+    <string name="native_ad_headline">စပွန်ဆာ မက်ဆေ့ချ်</string>
+    <string name="native_ad_cta">ပိုမိုကြည့်ရန်</string>
+
+    <!-- Rules & Proxy Studio -->
+    <string name="rules_title">Proxy နှင့် လမ်းကြောင်း</string>
+    <string name="rules_section_modes">တစ်ပြိုင်နက် စနစ်များ</string>
+    <string name="rules_tun_title">System VPN (TUN)</string>
+    <string name="rules_tun_desc">Android VpnService ဖြင့် စက်တစ်ခုလုံး၏ ဒေတာကို လုံခြုံစွာ ပို့ဆောင်မည်</string>
+    <string name="rules_stack_label">TUN Stack</string>
+    <string name="rules_socks_title">SOCKS5 Proxy</string>
+    <string name="rules_http_title">HTTP Proxy</string>
+    <string name="rules_local_endpoint">လိပ်စာ: 127.0.0.1:%1$d</string>
+    <string name="rules_section_dns">လုံခြုံသော DNS နှင့် ကာကွယ်မှု</string>
+    <string name="rules_dns_transport">DNS အမျိုးအစား</string>
+    <string name="rules_adblock_title">ကြော်ငြာနှင့် Tracker ပိတ်ရန်</string>
+    <string name="rules_adblock_desc">DNS အဆင့်တွင် ကြော်ငြာဒိုမိန်းများကို ပိတ်ပင်မည်</string>
+    <string name="rules_section_chain">Chain Proxy (အပိုဆင့်)</string>
+    <string name="rules_chain_desc">WARP ဒေတာကို ပြင်ပ SOCKS5 သို့မဟုတ် HTTP Proxy မှ ထွက်စေမည်</string>
+    <string name="rules_chain_host">Host / IP</string>
+    <string name="rules_chain_port">Port</string>
+    <string name="rules_chain_user">အသုံးပြုသူအမည် (မလိုလည်းရ)</string>
+    <string name="rules_chain_pass">စကားဝှက် (မလိုလည်းရ)</string>
+    <string name="rules_chain_save">သိမ်းဆည်းမည်</string>
+    <string name="rules_section_custom">Domain နှင့် CIDR စည်းမျဉ်းများ</string>
+    <string name="rules_add_btn">စည်းမျဉ်းထည့်</string>
+    <string name="rules_add_hint">example.com သို့ 192.168.0.0/16</string>
+    <string name="rules_empty">စည်းမျဉ်း မရှိသေးပါ။</string>
+    <string name="rules_apply_notice">ပြောင်းလဲမှုများကို တန်နယ်သို့ အလိုအလျောက် ပြန်လည်ထည့်သွင်းပေးပါမည်။</string>
+
+    <!-- Settings -->
+    <string name="settings_title">ဆက်တင်များ</string>
+    <string name="settings_section_account">WARP အကောင့်</string>
+    <string name="settings_section_connection">ချိတ်ဆက်မှုနှင့် လုံခြုံရေး</string>
+    <string name="settings_section_dns">DNS စစ်ထုတ်မှု</string>
+    <string name="settings_section_automation">အလိုအလျောက်</string>
+    <string name="settings_section_diagnostics">စစ်ဆေးမှတ်တမ်း</string>
+    <string name="settings_section_pro">Gora Pro</string>
+    <string name="settings_section_language">အပြင်အဆင်နှင့် ဘာသာစကား</string>
+    <string name="settings_section_about">Gora အကြောင်း</string>
+
+    <string name="account_type_label">အကောင့် အမျိုးအစား</string>
+    <string name="account_type_free">WARP အခမဲ့ (အကန့်အသတ်မရှိ)</string>
+    <string name="account_type_plus">WARP+ အဆင့်မြင့်</string>
+    <string name="account_type_not_registered">ပထမဆုံး ချိတ်ဆက်ချိန်တွင် မှတ်ပုံတင်မည်</string>
+    <string name="account_device_id">စက် ID</string>
+    <string name="account_reserved_label">WARP reserved tag</string>
+    <string name="account_warp_plus_btn">WARP+ လိုင်စင် ထည့်မည်</string>
+    <string name="account_reregister_btn">ကီးအသစ်လဲပြီး ပြန်မှတ်ပုံတင်မည်</string>
+    <string name="license_dialog_title">WARP+ လိုင်စင်ကီး</string>
+    <string name="license_dialog_hint">ပုံစံ: XXXXXXXX-XXXXXXXX-XXXXXXXX</string>
+    <string name="license_dialog_apply">အတည်ပြုမည်</string>
+    <string name="license_dialog_success">WARP+ လိုင်စင် အောင်မြင်စွာ ထည့်ပြီးပါပြီ။</string>
+    <string name="license_dialog_error">လိုင်စင် မရရှိပါ။ ကီးနှင့် အင်တာနက်ကို စစ်ဆေးပါ။</string>
+
+    <string name="setting_kill_switch">Kill Switch</string>
+    <string name="setting_kill_switch_desc">ချိတ်ဆက်မှု ပြတ်ပါက ဆက်လက် ပြန်ချိတ်မည် (OS အဆင့်အတွက် Always-on ဖွင့်ပါ)</string>
+    <string name="setting_always_on">စနစ် Always-on VPN</string>
+    <string name="setting_always_on_desc">Android VPN ဆက်တင်သို့ သွား၍ Always-on ဖွင့်ပါ</string>
+    <string name="setting_split_tunnel">Split Tunneling</string>
+    <string name="setting_split_tunnel_desc">%1$s • အက်ပ် %2$d ခု</string>
+    <string name="split_mode_off">ပိတ်ထားသည်</string>
+    <string name="split_mode_exclude">ရွေးထားသည်ကို ချန်လှပ်</string>
+    <string name="split_mode_include">ရွေးထားသည်ကိုသာ</string>
+    <string name="split_search_hint">အက်ပ် ရှာရန်…</string>
+    <string name="split_clear_all">ရှင်းလင်း</string>
+    <string name="split_done">ပြီးပြီ</string>
+
+    <string name="setting_ipv6">IPv6 လမ်းကြောင်း</string>
+    <string name="setting_ipv6_desc">IPv6 မပါသော SIM ဒေတာများတွင် ပိတ်ထားရန် အကြံပြုသည်</string>
+    <string name="setting_mtu">MTU အရွယ်အစား</string>
+    <string name="setting_mtu_desc">လက်ရှိ: %1$d (SIM ဒေတာအတွက် 1280 အကြံပြုသည်)</string>
+    <string name="setting_mtu_mobile_preset">SIM (1280)</string>
+    <string name="setting_mtu_balanced_preset">Auto (1380)</string>
+    <string name="setting_mtu_standard_preset">Wi-Fi (1420)</string>
+
+    <string name="dns_standard_title">1.1.1.1 ပုံမှန်</string>
+    <string name="dns_standard_desc">အမြန်ဆုံး လုံခြုံသော DNS</string>
+    <string name="dns_malware_title">1.1.1.2 Malware ကာကွယ်</string>
+    <string name="dns_malware_desc">Phishing နှင့် Malware များကို ပိတ်မည်</string>
+    <string name="dns_family_title">1.1.1.3 မိသားစု စစ်ထုတ်မှု</string>
+    <string name="dns_family_desc">Malware နှင့် လူကြီးဆိုဒ်များ ပိတ်မည်</string>
+
+    <string name="setting_auto_boot">ဖုန်းပြန်ဖွင့်ချိန် ချိတ်မည်</string>
+    <string name="setting_auto_boot_desc">Restart ကျပြီးနောက် အလိုအလျောက် ပြန်ချိတ်မည်</string>
+    <string name="setting_auto_wifi">Wi-Fi အသစ်တွင် ချိတ်မည်</string>
+    <string name="setting_auto_wifi_desc">မယုံကြည်ရသော Wi-Fi ချိတ်ချိန်တွင် ဖွင့်မည်</string>
+    <string name="setting_battery_opt">ဘက်ထရီ ကန့်သတ်မှု ဖြေလျှော့ရန်</string>
+    <string name="setting_battery_opt_desc">Gora TUN ကို ၂၄/၇ နောက်ခံလုပ်ဆောင်ခွင့် ပေးပါ</string>
+    <string name="setting_battery_exempted">ကန့်သတ်မှုမရှိ (ဖွင့်ထား)</string>
+    <string name="setting_battery_restricted">ခွင့်ပြုရန် နှိပ်ပါ</string>
+
+    <string name="diagnostics_title">စနစ် စစ်ဆေးမှတ်တမ်း</string>
+    <string name="diagnostics_subtitle">TUN နှင့် ကွန်ရက်အခြေအနေ (ကီးနှင့် IP မပါ)</string>
+    <string name="diagnostics_clear">ရှင်းမည်</string>
+    <string name="diagnostics_empty">မှတ်တမ်း မရှိသေးပါ။</string>
+
+    <string name="setting_theme">အရောင်</string>
+    <string name="theme_system">စနစ်</string>
+    <string name="theme_dark">အမှောင်</string>
+    <string name="theme_light">အလင်း</string>
+    <string name="setting_language">ဘာသာစကား</string>
+    <string name="lang_system">စနစ်</string>
+    <string name="lang_en">English</string>
+    <string name="lang_my">မြန်မာ (Burmese)</string>
+
+    <string name="pro_title">Gora Pro သို့ အဆင့်မြှင့်ပါ</string>
+    <string name="pro_subtitle">ကြော်ငြာဖယ်ရှားပြီး အမြန်ဆုံး Endpoint များနှင့် အကန့်အသတ်မရှိ စစ်ဆေးမှုကို ရယူပါ။</string>
+    <string name="pro_active_title">Gora Pro ဖွင့်ထားပါပြီ</string>
+    <string name="pro_active_subtitle">ကြော်ငြာများ ပိတ်ထားပြီး Endpoint အားလုံး ဖွင့်ထားပါသည်။</string>
+    <string name="pro_subscribe_btn">စာရင်းသွင်းမည်</string>
+    <string name="pro_restore_btn">ပြန်ရယူ</string>
+    <string name="pro_billing_unavailable">ဤစက်တွင် Play Billing မရရှိနိုင်ပါ။</string>
+
+    <string name="about_version">ဗားရှင်း %1$s</string>
+    <string name="about_privacy_note">မှတ်တမ်းမသိမ်းဆည်းသော စနစ်။ WireGuard ကီးများကို ဤစက်တွင်သာ သိမ်းဆည်းသည်။</string>
+    <string name="about_protocol">Core: sing-box libbox • WARP WireGuard (reserved client_id) • TUN/SOCKS5/HTTP</string>
+
+    <!-- Notification & Quick Settings Tile -->
+    <string name="notification_channel_name">Gora VPN အခြေအနေ</string>
+    <string name="notification_channel_desc">Gora ချိတ်ဆက်မှုနှင့် ဖြတ်တောက်ရန် ခလုတ်ကို ပြသသည်</string>
+    <string name="notification_connected_title">Gora • ကာကွယ်ပြီး</string>
+    <string name="notification_connecting_title">Gora • ချိတ်ဆက်နေ…</string>
+    <string name="notification_reconnecting_title">Gora • ပြန်ချိတ်နေ…</string>
+    <string name="notification_disconnect_action">ဖြတ်တောက်မည်</string>
+    <string name="tile_subtitle_connected">ကာကွယ်ထား</string>
+    <string name="tile_subtitle_disconnected">ပိတ်ထား</string>
+    <string name="tile_subtitle_connecting">ချိတ်နေ…</string>
+
+    <!-- Common -->
+    <string name="cancel">ပယ်ဖျက်မည်</string>
+    <string name="ok">အိုကေ</string>
+    <string name="close">ပိတ်မည်</string>
+    <string name="action_back">နောက်သို့</string>
+    <string name="action_switch_node">နုတ်ဒ်ပြောင်းမည်</string>
+    <string name="vpn_permission_denied">TUN ဖွင့်ရန် VPN ခွင့်ပြုချက် လိုအပ်ပါသည်။</string>
+    <string name="error_registration_failed">Cloudflare WARP မှတ်ပုံတင်ခြင်း မအောင်မြင်ပါ။</string>
+    <string name="error_tunnel_failed">တန်နယ် အမှား: %1$s</string>
+    <string name="scan_limit_reached">ခဏစောင့်ဆိုင်းရန် လိုအပ်သည်။ Gora Pro သို့ အဆင့်မြှင့်ပါ။</string>
+</resources>

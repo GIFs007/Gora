@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="gora_navy">#FF0C0D10</color>
+    <color name="gora_cyan">#FF00E5FF</color>
+    <color name="gora_mint">#FF00F5A0</color>
+    <color name="gora_surface_dark">#FF0F1C2E</color>
+    <color name="gora_white">#FFFFFFFF</color>
+    <color name="gora_black">#FF000000</color>
+</resources>

@@ -1,0 +1,220 @@
+<resources>
+    <string name="app_name">Gora</string>
+    <string name="brand_tagline">WARP • TUN • Proxy</string>
+
+    <!-- Navigation (4 tabs) -->
+    <string name="nav_home">Cockpit</string>
+    <string name="nav_servers">Nodes</string>
+    <string name="nav_rules">Rules</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- VPN Status -->
+    <string name="status_disconnected">Disconnected</string>
+    <string name="status_registering">Registering…</string>
+    <string name="status_scanning">Scanning…</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_reconnecting">Reconnecting…</string>
+    <string name="status_connected">Connected</string>
+    <string name="status_disconnecting">Disconnecting…</string>
+    <string name="status_error">Connection Error</string>
+
+    <!-- Connectivity Self-Test -->
+    <string name="conn_check_idle">Ready</string>
+    <string name="conn_check_checking">Verifying connection…</string>
+    <string name="conn_check_verified">Internet verified</string>
+    <string name="conn_check_degraded">No route — try another node</string>
+
+    <!-- Home Cockpit -->
+    <string name="tap_to_connect">Tap to connect</string>
+    <string name="tap_to_disconnect">Tap to disconnect</string>
+    <string name="session_duration">Session</string>
+    <string name="traffic_download">Download</string>
+    <string name="traffic_upload">Upload</string>
+    <string name="current_latency">Ping</string>
+    <string name="live_throughput">Live Throughput</string>
+    <string name="exit_ip_title">Exit IP</string>
+    <string name="exit_ip_hint">Verified via cloudflare.com/cdn-cgi/trace</string>
+    <string name="exit_ip_unknown">Connect to verify</string>
+    <string name="warp_status_on">WARP</string>
+    <string name="warp_status_plus">WARP+</string>
+    <string name="warp_status_off">Direct</string>
+    <string name="active_endpoint_label">Endpoint</string>
+    <string name="dns_badge_label">DNS</string>
+    <string name="proxy_ports_label">Local Proxy</string>
+    <string name="mode_tun">TUN VPN</string>
+    <string name="mode_socks">SOCKS5</string>
+    <string name="mode_http">HTTP</string>
+    <string name="mode_adblock">Ad-Block</string>
+    <string name="network_wifi">Wi-Fi</string>
+    <string name="network_mobile">SIM Data</string>
+    <string name="network_other">Network</string>
+    <string name="network_none">Offline</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_refresh_trace">Refresh IP</string>
+    <string name="copied_to_clipboard">Copied %1$s</string>
+
+    <!-- Servers / Nodes -->
+    <string name="servers_title">WARP Nodes</string>
+    <string name="servers_honest_banner_title">Preferred endpoint (best effort)</string>
+    <string name="servers_honest_banner_body">Free Cloudflare WARP routes traffic through the nearest Cloudflare PoP and does not guarantee exit-country selection. The real exit IP and country are shown on Cockpit after connecting.</string>
+    <string name="scan_endpoints">Scan</string>
+    <string name="scanning_progress">Scanning %1$d / %2$d…</string>
+    <string name="custom_endpoint_title">Custom Endpoint</string>
+    <string name="custom_endpoint_placeholder">e.g. 162.159.192.1:2408</string>
+    <string name="custom_endpoint_apply">Add</string>
+    <string name="custom_endpoint_invalid">Enter valid IP:port (port 1–65535)</string>
+    <string name="endpoint_auto_best">Auto (Fastest)</string>
+    <string name="endpoint_premium_badge">Fast</string>
+    <string name="endpoint_locked_title">Fastest Endpoint Pool</string>
+    <string name="endpoint_locked_desc">Watch a short ad to unlock for 3 hours, or upgrade to Gora Pro.</string>
+    <string name="endpoint_unlocked_timer">Unlocked • %1$s left</string>
+    <string name="watch_ad_unlock">Unlock (3h)</string>
+    <string name="unlock_ad_loading">Loading…</string>
+    <string name="unlock_ad_unavailable">Ad unavailable right now — try again shortly.</string>
+    <string name="endpoint_unreachable">Timeout</string>
+    <string name="endpoint_ms">%1$d ms</string>
+    <string name="endpoint_last_scanned">Scanned %1$s</string>
+    <string name="endpoint_never_scanned">Tap Scan to measure real RTT</string>
+    <string name="remote_config_synced">Config synced</string>
+    <string name="remote_config_fallback">Built-in list</string>
+    <string name="pro_badge">PRO</string>
+    <string name="ad_label">Ad</string>
+    <string name="native_ad_headline">Sponsor Message</string>
+    <string name="native_ad_cta">Learn More</string>
+
+    <!-- Rules & Proxy Studio (usque-app parity) -->
+    <string name="rules_title">Proxy &amp; Routing</string>
+    <string name="rules_section_modes">Concurrent Modes</string>
+    <string name="rules_tun_title">System VPN (TUN)</string>
+    <string name="rules_tun_desc">Capture device-wide traffic via Android VpnService</string>
+    <string name="rules_stack_label">TUN Stack</string>
+    <string name="rules_socks_title">SOCKS5 Proxy</string>
+    <string name="rules_http_title">HTTP Proxy</string>
+    <string name="rules_local_endpoint">Local bind: 127.0.0.1:%1$d</string>
+    <string name="rules_section_dns">Encrypted DNS &amp; Shield</string>
+    <string name="rules_dns_transport">DNS Transport</string>
+    <string name="rules_adblock_title">Ad &amp; Tracker Blocking</string>
+    <string name="rules_adblock_desc">Reject common advertising &amp; telemetry domains at DNS/route level</string>
+    <string name="rules_section_chain">Chain Proxy (Upstream)</string>
+    <string name="rules_chain_desc">Exit WARP traffic through an external SOCKS5 or HTTP proxy</string>
+    <string name="rules_chain_host">Host / IP</string>
+    <string name="rules_chain_port">Port</string>
+    <string name="rules_chain_user">Username (optional)</string>
+    <string name="rules_chain_pass">Password (optional)</string>
+    <string name="rules_chain_save">Save Chain</string>
+    <string name="rules_section_custom">Domain &amp; CIDR Rules</string>
+    <string name="rules_add_btn">Add Rule</string>
+    <string name="rules_add_hint">example.com or 192.168.0.0/16</string>
+    <string name="rules_empty">No custom routing rules yet.</string>
+    <string name="rules_apply_notice">Changes reload the active tunnel automatically.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_account">WARP Account</string>
+    <string name="settings_section_connection">Connection &amp; Security</string>
+    <string name="settings_section_dns">DNS Filter</string>
+    <string name="settings_section_automation">Automation</string>
+    <string name="settings_section_diagnostics">Diagnostics</string>
+    <string name="settings_section_pro">Gora Pro</string>
+    <string name="settings_section_language">Appearance &amp; Language</string>
+    <string name="settings_section_about">About Gora</string>
+
+    <string name="account_type_label">Account Type</string>
+    <string name="account_type_free">WARP Free (Unlimited)</string>
+    <string name="account_type_plus">WARP+ Enhanced</string>
+    <string name="account_type_not_registered">Registered on first connect</string>
+    <string name="account_device_id">Device ID</string>
+    <string name="account_reserved_label">WARP reserved tag</string>
+    <string name="account_warp_plus_btn">Apply WARP+ License</string>
+    <string name="account_reregister_btn">Rotate Keys &amp; Re-register</string>
+    <string name="license_dialog_title">WARP+ License Key</string>
+    <string name="license_dialog_hint">Format: XXXXXXXX-XXXXXXXX-XXXXXXXX</string>
+    <string name="license_dialog_apply">Activate</string>
+    <string name="license_dialog_success">WARP+ license activated!</string>
+    <string name="license_dialog_error">Could not apply license. Verify the key and connection.</string>
+
+    <string name="setting_kill_switch">Kill Switch</string>
+    <string name="setting_kill_switch_desc">Keep trying to reconnect on drops (use System Always-on VPN for OS-level block)</string>
+    <string name="setting_always_on">System Always-on VPN</string>
+    <string name="setting_always_on_desc">Open Android VPN settings for Always-on &amp; Block without VPN</string>
+    <string name="setting_split_tunnel">Split Tunneling</string>
+    <string name="setting_split_tunnel_desc">%1$s • %2$d apps</string>
+    <string name="split_mode_off">Disabled</string>
+    <string name="split_mode_exclude">Bypass selected</string>
+    <string name="split_mode_include">Only selected</string>
+    <string name="split_search_hint">Search apps…</string>
+    <string name="split_clear_all">Clear</string>
+    <string name="split_done">Done</string>
+
+    <string name="setting_ipv6">IPv6 Routing</string>
+    <string name="setting_ipv6_desc">Keep off on mobile SIMs without IPv6 to prevent stalls</string>
+    <string name="setting_mtu">MTU Size</string>
+    <string name="setting_mtu_desc">Current: %1$d (1280 recommended for mobile SIM data)</string>
+    <string name="setting_mtu_mobile_preset">SIM (1280)</string>
+    <string name="setting_mtu_balanced_preset">Auto (1380)</string>
+    <string name="setting_mtu_standard_preset">Wi-Fi (1420)</string>
+
+    <string name="dns_standard_title">1.1.1.1 Standard</string>
+    <string name="dns_standard_desc">Fastest encrypted DNS resolution</string>
+    <string name="dns_malware_title">1.1.1.2 Malware Shield</string>
+    <string name="dns_malware_desc">Blocks phishing &amp; malware domains</string>
+    <string name="dns_family_title">1.1.1.3 Family Filter</string>
+    <string name="dns_family_desc">Blocks malware and adult content</string>
+
+    <string name="setting_auto_boot">Auto-connect on Boot</string>
+    <string name="setting_auto_boot_desc">Reconnect automatically after device restart</string>
+    <string name="setting_auto_wifi">Auto-connect on New Wi-Fi</string>
+    <string name="setting_auto_wifi_desc">Protect traffic when joining an untrusted Wi-Fi</string>
+    <string name="setting_battery_opt">Battery Optimization</string>
+    <string name="setting_battery_opt_desc">Keep Gora TUN alive 24/7 in background</string>
+    <string name="setting_battery_exempted">Unrestricted (active)</string>
+    <string name="setting_battery_restricted">Tap to allow background running</string>
+
+    <string name="diagnostics_title">Engine Diagnostics</string>
+    <string name="diagnostics_subtitle">View redacted TUN &amp; handover status (no keys or IPs)</string>
+    <string name="diagnostics_clear">Clear</string>
+    <string name="diagnostics_empty">No events recorded yet.</string>
+
+    <string name="setting_theme">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_light">Light</string>
+    <string name="setting_language">Language</string>
+    <string name="lang_system">System</string>
+    <string name="lang_en">English</string>
+    <string name="lang_my">မြန်မာ (Burmese)</string>
+
+    <string name="pro_title">Upgrade to Gora Pro</string>
+    <string name="pro_subtitle">Remove all ads, unlock fastest endpoints permanently, and run unlimited latency scans.</string>
+    <string name="pro_active_title">Gora Pro Active</string>
+    <string name="pro_active_subtitle">Ads are disabled and all fastest endpoints are unlocked.</string>
+    <string name="pro_subscribe_btn">Subscribe</string>
+    <string name="pro_restore_btn">Restore</string>
+    <string name="pro_billing_unavailable">Play Billing is unavailable on this device. Free &amp; rewarded features remain active.</string>
+
+    <string name="about_version">Version %1$s</string>
+    <string name="about_privacy_note">Zero-logs architecture. WireGuard keys are generated and stored exclusively on this device.</string>
+    <string name="about_protocol">Core: sing-box libbox • WARP WireGuard (reserved client_id) • TUN/SOCKS5/HTTP</string>
+
+    <!-- Notification & Quick Settings Tile -->
+    <string name="notification_channel_name">Gora VPN Status</string>
+    <string name="notification_channel_desc">Shows live Gora tunnel status and disconnect controls</string>
+    <string name="notification_connected_title">Gora • Protected</string>
+    <string name="notification_connecting_title">Gora • Connecting…</string>
+    <string name="notification_reconnecting_title">Gora • Reconnecting…</string>
+    <string name="notification_disconnect_action">Disconnect</string>
+    <string name="tile_subtitle_connected">Protected</string>
+    <string name="tile_subtitle_disconnected">Off</string>
+    <string name="tile_subtitle_connecting">Connecting…</string>
+
+    <!-- Common -->
+    <string name="cancel">Cancel</string>
+    <string name="ok">OK</string>
+    <string name="close">Close</string>
+    <string name="action_back">Back</string>
+    <string name="action_switch_node">Switch node</string>
+    <string name="vpn_permission_denied">VPN permission is required to establish TUN.</string>
+    <string name="error_registration_failed">Cloudflare WARP registration failed. Check internet and retry.</string>
+    <string name="error_tunnel_failed">Tunnel error: %1$s</string>
+    <string name="scan_limit_reached">Scan cooldown active. Upgrade to Gora Pro for unlimited scans.</string>
+</resources>

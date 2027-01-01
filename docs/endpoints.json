@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "recommendedMtu": 1280,
+  "notice": "All routes use Cloudflare Anycast (best-effort nearest PoP).",
+  "endpoints": [
+    { "host": "162.159.192.1", "port": 2408, "label": "Anycast A-1", "cluster": "162.159.192.x", "isPremium": false },
+    { "host": "162.159.192.1", "port": 500, "label": "Anycast A-2", "cluster": "162.159.192.x", "isPremium": false },
+    { "host": "162.159.192.1", "port": 4500, "label": "Anycast A-3", "cluster": "162.159.192.x", "isPremium": false },
+    { "host": "162.159.192.6", "port": 2408, "label": "Anycast A-4", "cluster": "162.159.192.x", "isPremium": false },
+    { "host": "162.159.192.7", "port": 1701, "label": "Anycast A-5", "cluster": "162.159.192.x", "isPremium": false },
+    { "host": "162.159.193.1", "port": 2408, "label": "Anycast B-1", "cluster": "162.159.193.x", "isPremium": false },
+    { "host": "162.159.193.10", "port": 500, "label": "Anycast B-2", "cluster": "162.159.193.x", "isPremium": false },
+    { "host": "162.159.195.1", "port": 2408, "label": "Anycast C-1", "cluster": "162.159.195.x", "isPremium": false },
+    { "host": "162.159.195.1", "port": 4500, "label": "Anycast C-2", "cluster": "162.159.195.x", "isPremium": false },
+    { "host": "188.114.96.1", "port": 2408, "label": "Edge D-1", "cluster": "188.114.96.x", "isPremium": false },
+    { "host": "188.114.96.3", "port": 500, "label": "Edge D-2", "cluster": "188.114.96.x", "isPremium": false },
+    { "host": "188.114.97.1", "port": 2408, "label": "Edge E-1", "cluster": "188.114.97.x", "isPremium": false },
+    { "host": "162.159.192.1", "port": 854, "label": "Turbo A-854", "cluster": "162.159.192.x", "isPremium": true },
+    { "host": "162.159.192.1", "port": 864, "label": "Turbo A-864", "cluster": "162.159.192.x", "isPremium": true },
+    { "host": "162.159.193.5", "port": 890, "label": "Turbo B-890", "cluster": "162.159.193.x", "isPremium": true },
+    { "host": "162.159.195.2", "port": 908, "label": "Turbo C-908", "cluster": "162.159.195.x", "isPremium": true },
+    { "host": "188.114.96.2", "port": 859, "label": "Turbo D-859", "cluster": "188.114.96.x", "isPremium": true },
+    { "host": "188.114.97.3", "port": 878, "label": "Turbo E-878", "cluster": "188.114.97.x", "isPremium": true },
+    { "host": "188.114.98.1", "port": 880, "label": "Turbo F-880", "cluster": "188.114.98.x", "isPremium": true },
+    { "host": "188.114.98.4", "port": 928, "label": "Turbo F-928", "cluster": "188.114.98.x", "isPremium": true },
+    { "host": "188.114.99.1", "port": 942, "label": "Turbo G-942", "cluster": "188.114.99.x", "isPremium": true },
+    { "host": "188.114.99.2", "port": 2408, "label": "Turbo G-2408", "cluster": "188.114.99.x", "isPremium": true }
+  ]
+}
