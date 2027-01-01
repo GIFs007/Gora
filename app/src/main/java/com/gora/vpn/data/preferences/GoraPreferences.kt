@@ -149,6 +149,10 @@ class GoraPreferences(private val context: Context) {
         context.goraDataStore.edit { it[Keys.WARP_ACCOUNT_JSON] = accountAdapter.toJson(account) }
     }
 
+    suspend fun clearWarpAccount() {
+        context.goraDataStore.edit { it.remove(Keys.WARP_ACCOUNT_JSON) }
+    }
+
     suspend fun saveCachedEndpoints(endpoints: List<EndpointEntry>) {
         context.goraDataStore.edit { it[Keys.CACHED_ENDPOINTS_JSON] = endpointListAdapter.toJson(endpoints) }
     }

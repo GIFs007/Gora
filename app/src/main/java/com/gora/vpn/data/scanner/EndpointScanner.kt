@@ -12,7 +12,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import java.net.DatagramSocket
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.atomic.AtomicInteger
@@ -79,11 +78,6 @@ class EndpointScanner(
         physicalNetwork: Network?
     ): EndpointEntry {
         val now = System.currentTimeMillis()
-        val udpRoutable = checkUdpRoute(endpoint.host, endpoint.port, physicalNetwork)
-        if (!udpRoutable) {
-            return endpoint.copy(latencyMs = null, lastTestedMs = now)
-        }
-
         val cached = synchronized(hostCache) {
             if (hostCache.containsKey(endpoint.host)) hostCache[endpoint.host] to true
             else null to false
@@ -136,21 +130,6 @@ class EndpointScanner(
             return runCatching { physicalNetwork.socketFactory.createSocket() }.getOrElse { Socket() }
         }
         return Socket()
-    }
-
-    private fun checkUdpRoute(host: String, port: Int, physicalNetwork: Network?): Boolean {
-        return try {
-            DatagramSocket().use { socket ->
-                if (physicalNetwork != null) {
-                    runCatching { physicalNetwork.bindSocket(socket) }
-                }
-                socket.soTimeout = 500
-                socket.connect(InetSocketAddress(host, port))
-                socket.isConnected
-            }
-        } catch (_: Exception) {
-            false
-        }
     }
 
     private fun findPhysicalNetwork(): Network? {

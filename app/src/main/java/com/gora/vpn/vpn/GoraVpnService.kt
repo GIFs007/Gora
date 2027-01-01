@@ -450,7 +450,7 @@ class GoraVpnService : VpnService() {
                 }
 
                 traceResult.onSuccess { trace ->
-                    if (trace.ip.isNotBlank()) {
+                    if (trace.ip.isNotBlank() && trace.warpStatus.equals("on", ignoreCase = true)) {
                         verified = true
                         VpnStateHub.setTrace(trace)
                         val detail = buildString {
@@ -465,14 +465,16 @@ class GoraVpnService : VpnService() {
                             buildNotification(getString(R.string.notification_connected_title), detail)
                         )
                         VpnStateHub.logEvent("Verified • warp=${trace.warpStatus} • colo=${trace.colo}")
+                    } else if (trace.ip.isNotBlank()) {
+                        VpnStateHub.setTrace(trace)
+                        VpnStateHub.logEvent("Trace shows warp=off — tunnel is not carrying traffic")
                     }
                 }
 
-                if (cf204 || gstatic204) {
+                // 204 probes are only a secondary check when the trace fetch itself failed.
+                if (traceResult.isFailure && (cf204 || gstatic204)) {
                     verified = true
-                    if (traceResult.isFailure) {
-                        VpnStateHub.logEvent("Verified via HTTP 204 probe")
-                    }
+                    VpnStateHub.logEvent("Verified via HTTP 204 probe")
                 }
 
                 if (verified) {

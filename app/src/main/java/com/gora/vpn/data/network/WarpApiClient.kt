@@ -48,7 +48,7 @@ class WarpApiClient {
 
             val bodyJson = JSONObject().apply {
                 put("key", publicKey)
-                put("install_id", "")
+                put("install_id", java.util.UUID.randomUUID().toString())
                 put("fcm_token", "")
                 put("tos", currentIsoTimestamp())
                 put("model", "Android")
@@ -71,7 +71,7 @@ class WarpApiClient {
                     httpClient.newCall(request).execute().use { response ->
                         val raw = response.body?.string().orEmpty()
                         if (!response.isSuccessful) {
-                            throw IllegalStateException("WARP registration HTTP ${response.code}")
+                            throw IllegalStateException("WARP registration HTTP ${response.code}: ${raw.take(120)}")
                         }
                         return@runCatching parseRegistrationResponse(raw, privateKey, publicKey)
                     }

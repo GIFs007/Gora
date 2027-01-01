@@ -43,13 +43,20 @@ class GoraRepository(
 
     suspend fun getOrRegisterWarpAccount(): Result<WarpAccount> {
         val existing = preferences.getWarpAccount()
-        if (existing != null) return Result.success(existing)
+        if (existing != null) {
+            val incomplete = existing.deviceId.isBlank() || existing.token.isBlank() ||
+                existing.privateKey.isBlank() || existing.publicKey.isBlank() ||
+                existing.peerPublicKey.isBlank() || existing.defaultEndpoint.isBlank()
+            if (!incomplete) return Result.success(existing)
+            preferences.clearWarpAccount()
+        }
         val registered = warpApi.registerDevice()
         registered.onSuccess { preferences.saveWarpAccount(it) }
         return registered
     }
 
     suspend fun rotateKeysAndReregister(): Result<WarpAccount> {
+        preferences.clearWarpAccount()
         val registered = warpApi.registerDevice()
         registered.onSuccess { preferences.saveWarpAccount(it) }
         return registered
