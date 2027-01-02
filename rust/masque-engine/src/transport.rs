@@ -1,0 +1,750 @@
+//! Minimal MASQUE (HTTP/3 CONNECT-IP) transport for Gora.
+//!
+//! Own implementation of the protocol, guided by the public constants of
+//! Usque's `usque-transport` crate (MIT, see NOTICE.md — no Usque code is
+//! copied). One QUIC connection to the MASQUE relay
+//! (`engage.cloudflareclient.com:443` by default), one HTTP/3 extended
+//! CONNECT request (`:authority cloudflareaccess.com`, `:path /`,
+//! `:protocol cf-connect-ip`, `capsule-protocol: ?1`, empty `user-agent`),
+//! IP packets carried as HTTP/3 datagrams (RFC 9297 CONNECT-IP) on the
+//! CONNECT stream, and a TUN pump moving packets between the Android TUN
+//! fd and the datagrams.
+//!
+//! Authentication is mTLS: the QUIC handshake presents the P-256 client
+//! certificate from `MasqueProfile.masque_identity`. Gora's WireGuard
+//! Curve25519 keys cannot authenticate this connection. Until MASQUE
+//! identity enrollment lands (step 3), `start_engine` returns
+//! `ERROR_NO_IDENTITY` and Kotlin falls back to WireGuard.
+//!
+//! The transport runs on one dedicated std thread (the quiche event-loop
+//! pattern: UDP socket with a read timeout taken from `conn.timeout()`).
+//! A second thread reads the TUN fd (`tun::TunDevice`). The JNI layer
+//! (`lib.rs`) blocks `nativeStart` for at most `HANDSHAKE_TIMEOUT` waiting
+//! for the CONNECT to be accepted, then returns; the pump threads keep
+//! running until `stop()`.
+
+use crate::profile::MasqueProfile;
+use crate::tun::{self, TunDevice};
+use boring::pkey::PKey;
+use boring::ssl::{SslContextBuilder, SslMethod, SslVerifyMode};
+use boring::x509::X509;
+use quiche::h3::{self, Header};
+use std::collections::VecDeque;
+use std::io::ErrorKind;
+use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, mpsc};
+use std::time::{Duration, Instant};
+
+/// CONNECT-IP constants (RFC 9297 + Cloudflare's `cf-connect-ip`).
+const CONNECT_AUTHORITY: &[u8] = b"cloudflareaccess.com";
+const CONNECT_PATH: &[u8] = b"/";
+const CONNECT_PROTOCOL: &[u8] = b"cf-connect-ip";
+const CAPSULE_PROTOCOL_HEADER: &[u8] = b"capsule-protocol";
+const CAPSULE_PROTOCOL_VALUE: &[u8] = b"?1";
+/// CONNECT-IP capsule types (RFC 9297 §3).
+const CAPSULE_ADDRESS_ASSIGN: u64 = 0x02;
+const CAPSULE_ADDRESS_REQUEST: u64 = 0x01;
+
+/// How long `nativeStart` waits for the CONNECT to be accepted.
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
+/// QUIC idle timeout.
+const MAX_IDLE_TIMEOUT_MS: u64 = 90_000;
+/// Batch of TUN packets drained per pump wakeup.
+const PUMP_BATCH: usize = 16;
+
+/// Error codes returned to Kotlin (mirrored in `MasqueEngine.kt`).
+pub const ERROR_NO_IDENTITY: i32 = -101;
+pub const ERROR_HANDSHAKE: i32 = -102;
+pub const ERROR_TUNNEL: i32 = -103;
+pub const ERROR_NO_NETWORK: i32 = -104;
+pub const ERROR_TIMEOUT: i32 = -105;
+
+#[derive(Debug, Clone)]
+pub struct EngineError {
+    pub code: i32,
+    pub message: String,
+}
+
+impl EngineError {
+    fn new(code: i32, message: impl Into<String>) -> Self {
+        EngineError { code, message: message.into() }
+    }
+}
+
+impl std::fmt::Display for EngineError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.message)
+    }
+}
+
+impl std::error::Error for EngineError {}
+
+#[derive(Debug, Clone, Default)]
+pub struct EngineStatus {
+    pub state: String,
+    pub detail: String,
+    pub last_error_code: i32,
+}
+
+/// Handle to a running engine. `stop()` cancels the pump threads and
+/// releases the TUN duplicate.
+pub struct EngineHandle {
+    status: Arc<Mutex<EngineStatus>>,
+    cancel: Arc<AtomicBool>,
+    handshake: Arc<(Mutex<Option<Result<(), EngineError>>>, Condvar)>,
+    thread: Option<std::thread::JoinHandle<()>>,
+    tun: Arc<TunDevice>,
+}
+
+impl EngineHandle {
+    pub fn status(&self) -> EngineStatus {
+        self.status.lock().map(|s| s.clone()).unwrap_or_default()
+    }
+
+    /// Wait (up to `HANDSHAKE_TIMEOUT`) for the CONNECT to be accepted.
+    /// Returns `Ok(())` once the tunnel is up, or the handshake error.
+    pub fn wait_handshake(&self) -> Result<(), EngineError> {
+        let (lock, cvar) = &*self.handshake;
+        let guard = lock
+            .lock()
+            .map_err(|_| EngineError::new(ERROR_HANDSHAKE, "handshake lock poisoned"))?;
+        let (guard, _timeout) = cvar
+            .wait_timeout(guard, HANDSHAKE_TIMEOUT)
+            .map_err(|_| EngineError::new(ERROR_HANDSHAKE, "handshake wait failed"))?;
+        match guard.as_ref() {
+            Some(Ok(())) => Ok(()),
+            Some(Err(e)) => Err(e.clone()),
+            None => Err(EngineError::new(
+                ERROR_TIMEOUT,
+                "MASQUE handshake timed out after 15s",
+            )),
+        }
+    }
+
+    pub fn stop(mut self) {
+        self.cancel.store(true, Ordering::Release);
+        self.tun.stop();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+        self.set_status("stopped", "");
+    }
+
+    pub fn cancel_only(&self) {
+        self.cancel.store(true, Ordering::Release);
+        self.tun.stop();
+    }
+
+    fn set_status(&self, state: &str, detail: &str) {
+        if let Ok(mut s) = self.status.lock() {
+            s.state = state.to_string();
+            s.detail = detail.to_string();
+        }
+    }
+}
+
+fn set_status_shared(status: &Arc<Mutex<EngineStatus>>, state: &str, detail: &str) {
+    if let Ok(mut s) = status.lock() {
+        s.state = state.to_string();
+        s.detail = detail.to_string();
+    }
+}
+
+fn finish_handshake(
+    handshake: &Arc<(Mutex<Option<Result<(), EngineError>>>, Condvar)>,
+    result: Result<(), EngineError>,
+) {
+    // Only the first result counts: the handshake result must not be
+    // overwritten by the later pump shutdown error.
+    if let Ok(mut guard) = handshake.0.lock() {
+        if guard.is_none() {
+            *guard = Some(result);
+        }
+    }
+    handshake.1.notify_all();
+}
+
+/// Start the MASQUE engine.
+///
+/// * `profile` — relay host/port, MTU, and the mTLS identity.
+/// * `tun_fd` — Android TUN fd (Kotlin keeps the original; Rust dups it).
+/// * `protect` — called with the UDP socket fd before connecting; must
+///   call `VpnService.protect(fd)` so QUIC traffic bypasses the TUN and
+///   cannot route back into itself.
+///
+/// Returns a handle whose `wait_handshake()` the JNI layer uses. The
+/// transport thread keeps running after `start_engine` returns.
+pub fn start_engine(
+    profile: MasqueProfile,
+    tun_fd: i32,
+    protect: impl Fn(i32) -> bool + Send + 'static,
+) -> Result<EngineHandle, EngineError> {
+    let identity = profile.masque_identity.clone().ok_or_else(|| {
+        EngineError::new(
+            ERROR_NO_IDENTITY,
+            "MASQUE identity not enrolled yet (step 3): no client certificate for the QUIC handshake. WireGuard fallback applies.",
+        )
+    })?;
+    let tun = Arc::new(TunDevice::duplicate(tun_fd).map_err(|e| {
+        EngineError::new(ERROR_TUNNEL, format!("cannot dup TUN fd: {e}"))
+    })?);
+    let status = Arc::new(Mutex::new(EngineStatus {
+        state: "starting".into(),
+        detail: String::new(),
+        last_error_code: 0,
+    }));
+    let cancel = Arc::new(AtomicBool::new(false));
+    let handshake: Arc<(Mutex<Option<Result<(), EngineError>>>, Condvar)> =
+        Arc::new((Mutex::new(None), Condvar::new()));
+
+    let (tun_tx, tun_rx) = mpsc::sync_channel::<Vec<u8>>(128);
+    let tun_clone = Arc::clone(&tun);
+    let _tun_reader = tun_clone.spawn_reader(tun_tx);
+
+    let status_c = Arc::clone(&status);
+    let cancel_c = Arc::clone(&cancel);
+    let handshake_c = Arc::clone(&handshake);
+    let tun_c = Arc::clone(&tun);
+    let thread = std::thread::Builder::new()
+        .name("gora-masque-transport".into())
+        .spawn(move || {
+            let result = run_transport(profile, identity, tun_c, tun_rx, protect, &status_c, &cancel_c, &handshake_c);
+            match result {
+                Ok(()) => {
+                    set_status_shared(&status_c, "stopped", "");
+                    finish_handshake(&handshake_c, Ok(()));
+                }
+                Err(e) => {
+                    set_status_shared(&status_c, "error", &e.message);
+                    if let Ok(mut s) = status_c.lock() {
+                        s.last_error_code = e.code;
+                    }
+                    finish_handshake(&handshake_c, Err(e));
+                }
+            }
+        })
+        .map_err(|e| EngineError::new(ERROR_TUNNEL, format!("cannot spawn transport thread: {e}")))?;
+
+    Ok(EngineHandle {
+        status,
+        cancel,
+        handshake,
+        thread: Some(thread),
+        tun,
+    })
+}
+
+/// The transport thread: resolve, QUIC handshake, HTTP/3 CONNECT-IP,
+/// then the datagram pump until cancelled or the connection dies.
+#[allow(clippy::too_many_arguments)]
+fn run_transport(
+    profile: MasqueProfile,
+    identity: crate::profile::MasqueIdentity,
+    tun: Arc<TunDevice>,
+    tun_rx: mpsc::Receiver<Vec<u8>>,
+    protect: impl Fn(i32) -> bool,
+    status: &Arc<Mutex<EngineStatus>>,
+    cancel: &Arc<AtomicBool>,
+    handshake: &Arc<(Mutex<Option<Result<(), EngineError>>>, Condvar)>,
+) -> Result<(), EngineError> {
+    use std::os::unix::io::AsRawFd;
+
+    set_status_shared(status, "resolving", &profile.host);
+    let peer: SocketAddr = format!("{}:{}", profile.host, profile.port)
+        .to_socket_addrs()
+        .map_err(|e| EngineError::new(ERROR_NO_NETWORK, format!("cannot resolve {}: {e}", profile.host)))?
+        .next()
+        .ok_or_else(|| EngineError::new(ERROR_NO_NETWORK, format!("no address for {}", profile.host)))?;
+
+    let socket = UdpSocket::bind("0.0.0.0:0")
+        .map_err(|e| EngineError::new(ERROR_NO_NETWORK, format!("cannot bind UDP socket: {e}")))?;
+    // The QUIC socket must bypass the TUN or its packets route back into
+    // the tunnel and the connection can never establish.
+    if !protect(socket.as_raw_fd()) {
+        return Err(EngineError::new(
+            ERROR_NO_NETWORK,
+            "VpnService.protect() refused the MASQUE UDP socket",
+        ));
+    }
+    socket
+        .set_nonblocking(false)
+        .map_err(|e| EngineError::new(ERROR_NO_NETWORK, format!("UDP socket setup failed: {e}")))?;
+    let local: SocketAddr = socket
+        .local_addr()
+        .map_err(|e| EngineError::new(ERROR_NO_NETWORK, format!("UDP local addr failed: {e}")))?;
+
+    set_status_shared(status, "handshake", &profile.host);
+    let mut quic_config = build_quic_config(&identity)?;
+    let mut scid = [0u8; 20];
+    fill_random(&mut scid);
+    let scid = quiche::ConnectionId::from_ref(&scid);
+    let mut conn = quiche::connect(Some(profile.sni()), &scid, local, peer, &mut quic_config)
+        .map_err(|e| EngineError::new(ERROR_HANDSHAKE, format!("QUIC connect failed: {e:?}")))?;
+
+    let mut h3_config = h3::Config::new()
+        .map_err(|e| EngineError::new(ERROR_HANDSHAKE, format!("HTTP/3 config failed: {e:?}")))?;
+    h3_config.enable_extended_connect(true);
+    h3_config.set_qpack_max_table_capacity(0);
+    h3_config.set_qpack_blocked_streams(0);
+    h3_config.set_max_field_section_size(16 * 1024);
+    let mut h3_conn = h3::Connection::with_transport(&mut conn, &h3_config)
+        .map_err(|e| EngineError::new(ERROR_HANDSHAKE, format!("HTTP/3 setup failed: {e:?}")))?;
+
+    let mut buf = vec![0u8; 65535];
+    let mut out = vec![0u8; 65535];
+    let mut request_stream: Option<u64> = None;
+    let mut accepted = false;
+    let mut handshake_done = false;
+    let mut outbound: VecDeque<Vec<u8>> = VecDeque::new();
+    let write_handle = tun.write_handle();
+    let started = Instant::now();
+
+    loop {
+        if cancel.load(Ordering::Acquire) {
+            return Err(EngineError::new(ERROR_TUNNEL, "MASQUE cancelled"));
+        }
+        if conn.is_closed() {
+            return Err(EngineError::new(
+                ERROR_TUNNEL,
+                "QUIC connection closed before the tunnel was ready",
+            ));
+        }
+        if !handshake_done && started.elapsed() > HANDSHAKE_TIMEOUT + Duration::from_secs(5) {
+            return Err(EngineError::new(ERROR_TIMEOUT, "MASQUE handshake timed out"));
+        }
+
+        // Drive QUIC: recv with a timeout taken from the connection, capped
+        // at 100ms so this loop also wakes regularly to drain TUN packets.
+        let timeout = conn.timeout().map(|t| t.min(Duration::from_millis(100)))
+            .or(Some(Duration::from_millis(100)));
+        let _ = socket.set_read_timeout(timeout);
+        match socket.recv_from(&mut buf) {
+            Ok((len, from)) => {
+                let recv_info = quiche::RecvInfo { to: local, from };
+                if let Err(e) = conn.recv(&mut buf[..len], recv_info) {
+                    return Err(EngineError::new(ERROR_HANDSHAKE, format!("QUIC recv failed: {e:?}")));
+                }
+            }
+            Err(ref e) if e.kind() == ErrorKind::WouldBlock || e.kind() == ErrorKind::TimedOut => {
+                conn.on_timeout();
+            }
+            Err(ref e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) => {
+                return Err(EngineError::new(ERROR_NO_NETWORK, format!("UDP recv failed: {e}")));
+            }
+        }
+
+        // Send the CONNECT-IP request once the handshake is established.
+        if conn.is_established() && request_stream.is_none() {
+            match h3_conn.send_request(&mut conn, &connect_headers(), false) {
+                Ok(stream_id) => {
+                    request_stream = Some(stream_id);
+                    set_status_shared(status, "connect-ip", "");
+                }
+                Err(h3::Error::StreamBlocked) => {}
+                Err(e) => {
+                    return Err(EngineError::new(
+                        ERROR_HANDSHAKE,
+                        format!("send CONNECT-IP request failed: {e:?}"),
+                    ));
+                }
+            }
+        }
+
+        // Process HTTP/3 events: 2xx on the CONNECT stream means accepted;
+        // Data on it carries CONNECT-IP capsules (e.g. ADDRESS_ASSIGN).
+        loop {
+            match h3_conn.poll(&mut conn) {
+                Ok((stream_id, h3::Event::Headers { list, .. })) => {
+                    if Some(stream_id) == request_stream {
+                        let status_code = list
+                            .iter()
+                            .find(|h| h.name() == b":status")
+                            .and_then(|h| std::str::from_utf8(h.value()).ok())
+                            .unwrap_or("");
+                        if status_code.starts_with('2') {
+                            accepted = true;
+                            // Ask the relay to assign tunnel addresses
+                            // (ADDRESS_REQUEST capsule, empty = any address).
+                            let capsule = encode_capsule(CAPSULE_ADDRESS_REQUEST, &[]);
+                            let _ = h3_conn.send_body(&mut conn, stream_id, &capsule, false);
+                        } else {
+                            return Err(EngineError::new(
+                                ERROR_HANDSHAKE,
+                                format!("CONNECT-IP rejected: HTTP {status_code}"),
+                            ));
+                        }
+                    }
+                }
+                Ok((stream_id, h3::Event::Data)) => {
+                    if Some(stream_id) == request_stream {
+                        drain_stream_capsules(&mut h3_conn, &mut conn, stream_id, status);
+                    }
+                }
+                Ok((_stream_id, h3::Event::Finished)) => {
+                    if accepted {
+                        return Err(EngineError::new(ERROR_TUNNEL, "CONNECT-IP stream finished"));
+                    }
+                }
+                Ok((_stream_id, _event)) => {}
+                Err(h3::Error::Done) => break,
+                Err(e) => {
+                    return Err(EngineError::new(ERROR_HANDSHAKE, format!("HTTP/3 poll failed: {e:?}")));
+                }
+            }
+        }
+
+        // Tunnel is usable once CONNECT is accepted and the peer allows
+        // HTTP/3 datagrams.
+        if accepted && !handshake_done && h3_conn.dgram_enabled_by_peer(&conn) {
+            handshake_done = true;
+            set_status_shared(status, "connected", &peer.to_string());
+            // Signal nativeStart NOW: the tunnel is up. The pump loop
+            // below keeps running; its later shutdown must not overwrite
+            // this success (finish_handshake is first-result-only).
+            finish_handshake(handshake, Ok(()));
+            return pump_loop(
+                profile.mtu,
+                &mut conn,
+                &mut h3_conn,
+                request_stream.expect("CONNECT stream"),
+                &socket,
+                &mut buf,
+                &mut out,
+                &tun_rx,
+                &mut outbound,
+                &write_handle,
+                status,
+                cancel,
+                local,
+            );
+        }
+
+        // Flush QUIC packets.
+        flush_conn(&mut conn, &socket, &mut out)?;
+    }
+}
+
+/// Steady-state pump after CONNECT-IP is accepted: TUN packets become
+/// HTTP/3 datagrams, received datagrams are written back to the TUN fd.
+#[allow(clippy::too_many_arguments)]
+fn pump_loop(
+    _mtu: usize,
+    conn: &mut quiche::Connection,
+    h3_conn: &mut h3::Connection,
+    stream_id: u64,
+    socket: &UdpSocket,
+    buf: &mut [u8],
+    out: &mut [u8],
+    tun_rx: &mpsc::Receiver<Vec<u8>>,
+    outbound: &mut VecDeque<Vec<u8>>,
+    write_handle: &Arc<Mutex<std::fs::File>>,
+    status: &Arc<Mutex<EngineStatus>>,
+    cancel: &Arc<AtomicBool>,
+    local: SocketAddr,
+) -> Result<(), EngineError> {
+    loop {
+        if cancel.load(Ordering::Acquire) {
+            return Err(EngineError::new(ERROR_TUNNEL, "MASQUE cancelled"));
+        }
+        if conn.is_closed() {
+            return Err(EngineError::new(ERROR_TUNNEL, "QUIC connection closed"));
+        }
+
+        let timeout = conn.timeout().map(|t| t.min(Duration::from_millis(100)))
+            .or(Some(Duration::from_millis(100)));
+        let _ = socket.set_read_timeout(timeout);
+        match socket.recv_from(buf) {
+            Ok((len, from)) => {
+                let recv_info = quiche::RecvInfo { to: local, from };
+                conn.recv(&mut buf[..len], recv_info).map_err(|e| {
+                    EngineError::new(ERROR_TUNNEL, format!("QUIC recv failed: {e:?}"))
+                })?;
+            }
+            Err(ref e) if e.kind() == ErrorKind::WouldBlock || e.kind() == ErrorKind::TimedOut => {
+                conn.on_timeout();
+            }
+            Err(ref e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) => {
+                return Err(EngineError::new(ERROR_NO_NETWORK, format!("UDP recv failed: {e}")));
+            }
+        }
+
+        // Drain HTTP/3 events (keep-alive, GOAWAY, stream resets).
+        loop {
+            match h3_conn.poll(conn) {
+                Ok((_stream_id, h3::Event::Finished)) => {
+                    return Err(EngineError::new(ERROR_TUNNEL, "CONNECT-IP stream finished"));
+                }
+                Ok((_stream_id, _event)) => {}
+                Err(h3::Error::Done) => break,
+                Err(e) => {
+                    return Err(EngineError::new(ERROR_TUNNEL, format!("HTTP/3 poll failed: {e:?}")));
+                }
+            }
+        }
+
+        // Incoming datagrams -> TUN.
+        loop {
+            match h3_conn.recv_dgram(conn, buf) {
+                Ok((_qid, len)) => {
+                    let packet = &buf[..len];
+                    if tun::is_ip_packet(packet) {
+                        let _ = tun::write_packet(write_handle, packet);
+                    }
+                }
+                Err(h3::Error::Done) => break,
+                Err(e) => {
+                    return Err(EngineError::new(ERROR_TUNNEL, format!("datagram recv failed: {e:?}")));
+                }
+            }
+        }
+
+        // Outgoing datagrams: drain the TUN channel (bounded per wakeup),
+        // then send what fits.
+        while outbound.len() < PUMP_BATCH {
+            match tun_rx.try_recv() {
+                Ok(packet) => outbound.push_back(packet),
+                Err(mpsc::TryRecvError::Empty) => break,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    return Err(EngineError::new(ERROR_TUNNEL, "TUN reader ended"));
+                }
+            }
+        }
+        while let Some(packet) = outbound.pop_front() {
+            if let Err(e) = h3_conn.send_dgram(conn, stream_id, &packet) {
+                if matches!(e, h3::Error::Done) {
+                    outbound.push_front(packet);
+                    break;
+                }
+                return Err(EngineError::new(ERROR_TUNNEL, format!("datagram send failed: {e:?}")));
+            }
+        }
+
+        flush_conn(conn, socket, out)?;
+        let _ = status;
+    }
+}
+
+/// Flush all pending QUIC packets onto the UDP socket.
+fn flush_conn(
+    conn: &mut quiche::Connection,
+    socket: &UdpSocket,
+    out: &mut [u8],
+) -> Result<(), EngineError> {
+    loop {
+        match conn.send(out) {
+            Ok((len, send_info)) => {
+                if let Err(e) = socket.send_to(&out[..len], send_info.to) {
+                    return Err(EngineError::new(ERROR_NO_NETWORK, format!("UDP send failed: {e}")));
+                }
+            }
+            Err(quiche::Error::Done) => break,
+            Err(e) => {
+                return Err(EngineError::new(ERROR_TUNNEL, format!("QUIC send failed: {e:?}")));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// CONNECT-IP request headers, matching Cloudflare's oracle fixture
+/// (Usque `h3.rs::connect_headers`, MIT reference).
+fn connect_headers() -> Vec<Header> {
+    vec![
+        Header::new(b":method", b"CONNECT"),
+        Header::new(b":scheme", b"https"),
+        Header::new(b":authority", CONNECT_AUTHORITY),
+        Header::new(b":path", CONNECT_PATH),
+        Header::new(b":protocol", CONNECT_PROTOCOL),
+        Header::new(b"user-agent", b""),
+        Header::new(CAPSULE_PROTOCOL_HEADER, CAPSULE_PROTOCOL_VALUE),
+    ]
+}
+
+/// Build the QUIC config with the mTLS client identity. TLS verification
+/// is never disabled.
+fn build_quic_config(
+    identity: &crate::profile::MasqueIdentity,
+) -> Result<quiche::Config, EngineError> {
+    let mut tls = SslContextBuilder::new(SslMethod::tls_client()).map_err(|e| {
+        EngineError::new(ERROR_HANDSHAKE, format!("TLS context failed: {e}"))
+    })?;
+    tls.set_verify(SslVerifyMode::PEER);
+    let cert = X509::from_pem(identity.cert_pem.as_bytes()).map_err(|e| {
+        EngineError::new(ERROR_NO_IDENTITY, format!("MASQUE client certificate is not valid PEM: {e}"))
+    })?;
+    let key = PKey::private_key_from_pem(identity.key_pem.as_bytes()).map_err(|e| {
+        EngineError::new(ERROR_NO_IDENTITY, format!("MASQUE client key is not valid PEM: {e}"))
+    })?;
+    tls.set_certificate(&cert).map_err(|e| {
+        EngineError::new(ERROR_NO_IDENTITY, format!("cannot set MASQUE client certificate: {e}"))
+    })?;
+    tls.set_private_key(&key).map_err(|e| {
+        EngineError::new(ERROR_NO_IDENTITY, format!("cannot set MASQUE client key: {e}"))
+    })?;
+    tls.check_private_key().map_err(|e| {
+        EngineError::new(ERROR_NO_IDENTITY, format!("MASQUE client key does not match certificate: {e}"))
+    })?;
+    let mut config = quiche::Config::with_boring_ssl_ctx_builder(quiche::PROTOCOL_VERSION, tls)
+        .map_err(|e| EngineError::new(ERROR_HANDSHAKE, format!("QUIC config failed: {e:?}")))?;
+    config
+        .set_application_protos(quiche::h3::APPLICATION_PROTOCOL)
+        .map_err(|e| EngineError::new(ERROR_HANDSHAKE, format!("H3 ALPN failed: {e:?}")))?;
+    config.set_max_idle_timeout(MAX_IDLE_TIMEOUT_MS);
+    config.set_initial_max_data(10_000_000);
+    config.set_initial_max_stream_data_bidi_local(1_000_000);
+    config.set_initial_max_stream_data_bidi_remote(1_000_000);
+    config.set_initial_max_stream_data_uni(1_000_000);
+    config.set_max_recv_udp_payload_size(1350);
+    config.set_max_send_udp_payload_size(1350);
+    Ok(config)
+}
+
+fn fill_random(buf: &mut [u8]) {
+    // BoringSSL RNG via libc is enough for a QUIC connection id.
+    for chunk in buf.chunks_mut(8) {
+        let v = rand_u64();
+        chunk.copy_from_slice(&v.to_le_bytes()[..chunk.len()]);
+    }
+}
+
+fn rand_u64() -> u64 {
+    // xorshift64 seeded from time + pid; connection ids need uniqueness,
+    // not cryptographic strength.
+    use std::sync::atomic::AtomicU64;
+    static STATE: AtomicU64 = AtomicU64::new(0x9E3779B97F4A7C15);
+    let mut x = STATE.load(Ordering::Relaxed);
+    if x == 0 {
+        x = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0x12345678)
+            ^ (std::process::id() as u64) << 32;
+    }
+    x ^= x << 13;
+    x ^= x >> 7;
+    x ^= x << 17;
+    STATE.store(x, Ordering::Relaxed);
+    x
+}
+
+/// Drain stream data on the CONNECT stream and parse CONNECT-IP capsules.
+/// ADDRESS_ASSIGN (0x02) is logged (addresses assigned by the relay);
+/// unknown capsules are skipped. Parsing is best-effort: a malformed
+/// capsule never kills the tunnel — the TUN already uses the addresses
+/// from the WARP account.
+fn drain_stream_capsules(
+    h3_conn: &mut h3::Connection,
+    conn: &mut quiche::Connection,
+    stream_id: u64,
+    status: &Arc<Mutex<EngineStatus>>,
+) {
+    let mut buf = vec![0u8; 4096];
+    loop {
+        match h3_conn.recv_body(conn, stream_id, &mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                if let Some(assigned) = parse_address_assign(&buf[..n]) {
+                    set_status_shared(status, "connected", &format!("assigned {assigned}"));
+                }
+            }
+            Err(_) => break,
+        }
+    }
+}
+
+/// Parse an ADDRESS_ASSIGN capsule value: sequence of
+/// (ip_version: u8, address: 4 or 16 bytes, prefix_len: u8).
+/// Returns a short human-readable summary, or None.
+fn parse_address_assign(data: &[u8]) -> Option<String> {
+    let mut offset = 0usize;
+    let mut out: Vec<String> = Vec::new();
+    while offset < data.len() {
+        let (capsule_type, n) = decode_varint(&data[offset..])?;
+        offset += n;
+        let (len, n) = decode_varint(&data[offset..])?;
+        offset += n;
+        let end = offset.checked_add(len as usize)?;
+        if end > data.len() {
+            return None;
+        }
+        if capsule_type == CAPSULE_ADDRESS_ASSIGN {
+            let mut p = offset;
+            while p < end {
+                let version = *data.get(p)?;
+                p += 1;
+                let addr_len = match version {
+                    4 => 4,
+                    6 => 16,
+                    _ => return None,
+                };
+                let addr = data.get(p..p + addr_len)?;
+                p += addr_len;
+                let prefix = *data.get(p)?;
+                p += 1;
+                out.push(format!("{}/{}", format_ip(version, addr), prefix));
+            }
+        }
+        offset = end;
+    }
+    if out.is_empty() {
+        None
+    } else {
+        Some(out.join(", "))
+    }
+}
+
+fn format_ip(version: u8, addr: &[u8]) -> String {
+    if version == 4 && addr.len() == 4 {
+        format!("{}.{}.{}.{}", addr[0], addr[1], addr[2], addr[3])
+    } else if version == 6 && addr.len() == 16 {
+        std::net::Ipv6Addr::from(<[u8; 16]>::try_from(addr).unwrap_or([0; 16])).to_string()
+    } else {
+        String::new()
+    }
+}
+
+/// Encode one capsule: QUIC varint type + varint length + value.
+fn encode_capsule(capsule_type: u64, value: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(value.len() + 4);
+    encode_varint(capsule_type, &mut out);
+    encode_varint(value.len() as u64, &mut out);
+    out.extend_from_slice(value);
+    out
+}
+
+/// QUIC variable-length integer encode (RFC 9000 §16).
+fn encode_varint(mut value: u64, out: &mut Vec<u8>) {
+    if value < 64 {
+        out.push(value as u8);
+    } else if value < 16_384 {
+        out.push(0x40 | ((value >> 8) as u8));
+        out.push((value & 0xFF) as u8);
+    } else if value < 1_073_741_824 {
+        out.push(0x80 | ((value >> 24) as u8));
+        out.push(((value >> 16) & 0xFF) as u8);
+        out.push(((value >> 8) & 0xFF) as u8);
+        out.push((value & 0xFF) as u8);
+    } else {
+        out.push(0xC0 | ((value >> 56) as u8));
+        for shift in (0..56).step_by(8).rev() {
+            out.push(((value >> shift) & 0xFF) as u8);
+        }
+    }
+}
+
+/// QUIC variable-length integer decode. Returns (value, bytes consumed).
+fn decode_varint(data: &[u8]) -> Option<(u64, usize)> {
+    let first = *data.first()?;
+    let len = 1usize << (first >> 6);
+    if data.len() < len {
+        return None;
+    }
+    let mut value = (first & 0x3F) as u64;
+    for &b in &data[1..len] {
+        value = (value << 8) | b as u64;
+    }
+    Some((value, len))
+}

@@ -215,13 +215,15 @@
     <string name="action_switch_node">Switch node</string>
     <string name="vpn_permission_denied">VPN permission is required to establish TUN.</string>
     <string name="setting_masque_engine">MASQUE engine (experimental)</string>
-    <string name="setting_masque_engine_desc">Use the Rust MASQUE (HTTP/3) engine instead of WireGuard. Not implemented yet — turning this on changes nothing until step 2. WireGuard stays the default.</string>
+    <string name="setting_masque_engine_desc">Use the Rust MASQUE (HTTP/3) engine instead of WireGuard. Experimental: the transport is implemented in step 2, but it needs a MASQUE identity (step 3) before it can connect — until then it falls back to WireGuard. WireGuard stays the default.</string>
     <string name="error_registration_failed">Cloudflare WARP registration failed. Check internet and retry.</string>
     <string name="error_registration_timeout">WARP registration timed out — Cloudflare did not answer in 60 seconds. Check your internet and tap Connect to retry.</string>
     <string name="error_registration_reset">WARP registration was reset by this network (api.cloudflareclient.com). Try mobile data or another Wi-Fi network, then tap Connect.</string>
     <string name="action_retry_registration">Retry registration</string>
     <string name="error_registration_failed_with_reason">WARP registration failed: %1$s</string>
     <string name="registering_elapsed">Registering for %1$d s…</string>
+    <string name="error_masque_not_ready">MASQUE engine is not ready yet — the native library is missing. Using WireGuard instead.</string>
+    <string name="error_masque_no_identity">MASQUE needs an enrolled identity first (step 3). Using WireGuard instead.</string>
     <string name="error_tunnel_failed">Tunnel error: %1$s</string>
     <string name="error_verify_failed">Connected, but no traffic passed. All endpoints were tried — check Wi-Fi or mobile data, then tap Connect again.</string>
     <string name="scan_limit_reached">Scan cooldown active. Upgrade to Gora Pro for unlimited scans.</string>

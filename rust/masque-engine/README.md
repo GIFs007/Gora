@@ -1,11 +1,20 @@
 # Gora MASQUE engine (experimental)
 
-Step 1 of adding a Rust MASQUE engine to Gora (Android only).
-**Status: assessment + skeleton only. Nothing here runs yet.**
-The working tunnel is still WireGuard via sing-box (`libbox`); see
-`app/src/main/java/com/gora/vpn/vpn/GoraVpnService.kt` and
-`SingBoxConfigFactory.kt`. The MASQUE toggle in Settings is off by default
-and the connect flow ignores it until step 2 lands.
+Step 2 of adding a Rust MASQUE engine to Gora (Android only).
+**Status: minimal real transport implemented, NOT yet proven.** The Rust
+side now implements a real QUIC + HTTP/3 CONNECT-IP transport
+(`src/transport.rs`, `src/tun.rs`, `src/profile.rs`) and the Kotlin side
+wires it into the connect flow (`GoraVpnService.startMasqueTunnel`, with
+WireGuard fallback). **It has never been compiled or run** — there is no
+build environment in this workspace — and **it cannot connect yet**:
+the MASQUE connection authenticates with a P-256 client certificate
+(`masque_identity` in the profile JSON), which is only issued during
+MASQUE identity enrollment (step 3). Until enrollment lands, selecting
+MASQUE returns `ERROR_NO_IDENTITY` and the app falls back to WireGuard.
+WireGuard via sing-box (`libbox`) is still the default and only working
+tunnel; the MASQUE toggle in Settings is off by default.
+
+## Why MASQUE
 
 ## Why MASQUE
 
@@ -53,69 +62,99 @@ Usque builds the Rust `.so` with the Android NDK (pinned `ndk;29.0.14206865`,
 Android app. Gora will need the same: Rust toolchain + `cargo-ndk` +
 NDK, wired into Gradle (see "Build wiring" below).
 
-## What step 1 adds
+## What step 2 adds
 
-- `rust/masque-engine/Cargo.toml` — standalone crate `gora-masque-engine`,
-  lib name `gora_masque` (`cdylib` + `rlib`). Deps are only the small,
-  stable ones needed for the JNI boundary: `jni 0.22.4`, `libc`, `serde`,
-  `serde_json`, `tokio`. The heavy transport deps (quiche, smoltcp,
-  boring) are intentionally **not** declared yet — they arrive in step 2
-  with the real transport code.
-- `rust/masque-engine/src/lib.rs` — JNI stubs: `nativeIsReady` (false),
-  `nativeBuildInfo`, `nativeStart` (returns `ERROR_NOT_IMPLEMENTED`),
-  `nativeStop`, `nativeCancel`, `nativeGetStatus` ("not-implemented").
-- `app/src/main/java/com/gora/vpn/vpn/MasqueEngine.kt` — Kotlin bridge
-  mirroring Usque's `NativeEngine` shape: guarded `System.loadLibrary("gora_masque")`,
-  `isReady()`, `start(tunFd, profileJson, warpSecret)`, `stop()`,
-  `cancel()`, `buildInfo()`, `getStatus()`. **Not called by the connect
-  flow.**
-- `TunnelEngine` setting (`WIREGUARD` default, `MASQUE` experimental) in
-  `AppSettings`/`GoraPreferences`/`GoraViewModel`, plus a disabled-by-default
-  toggle in Settings. The toggle only records the preference for now.
-- `rust/masque-engine/NOTICE.md` — attribution to Usque (MIT).
+- `rust/masque-engine/src/transport.rs` — minimal MASQUE transport
+  (own code, protocol constants guided by Usque's public `h3.rs`, MIT
+  reference, no Usque code copied): quiche QUIC to
+  `engage.cloudflareclient.com:443` (mTLS client certificate from the
+  profile), HTTP/3 extended CONNECT (`:authority cloudflareaccess.com`,
+  `:path /`, `:protocol cf-connect-ip`, `capsule-protocol: ?1`, empty
+  `user-agent`), ADDRESS_REQUEST capsule, IP packets as HTTP/3 datagrams
+  (RFC 9297), 15s handshake deadline, clear error codes
+  (`ERROR_NO_IDENTITY` -101, `ERROR_HANDSHAKE` -102, `ERROR_TUNNEL`
+  -103, `ERROR_NO_NETWORK` -104, `ERROR_TIMEOUT` -105).
+- `rust/masque-engine/src/tun.rs` — TUN pump: `dup()` of the Android TUN
+  fd (Kotlin keeps the original), non-blocking reader thread, bounded
+  channel to the transport thread, IP-version validation.
+- `rust/masque-engine/src/profile.rs` — profile JSON model, including
+  the optional `masque_identity` (PEM certificate + key).
+- `rust/masque-engine/src/lib.rs` — real JNI entry points, including
+  `nativeStartWithService(tunFd, profileJson, warpSecret, vpnService)`
+  which calls `VpnService.protect(fd)` on the QUIC UDP socket before
+  connecting (without this the QUIC packets route back into the TUN).
+- `rust/masque-engine/Cargo.toml` — `quiche 0.30` + `boring 4` added.
+- `app/src/main/java/com/gora/vpn/vpn/MasqueEngine.kt` — `startWithService`
+  bridge + the step-2 error codes.
+- `app/src/main/java/com/gora/vpn/vpn/GoraVpnService.kt` — when
+  `settings.tunnelEngine == MASQUE`, the service establishes the TUN,
+  calls the Rust engine, verifies with the same warp=on trace check as
+  WireGuard, and falls back to WireGuard on ANY MASQUE failure.
+- `app/src/main/res/values/strings.xml` — honest MASQUE strings.
 
-## What step 1 does NOT do
+## What step 2 does NOT do (read before testing)
 
-- No Usque Rust code copied. No real QUIC/MASQUE transport.
-- `GoraVpnService` is untouched: it still registers via OkHttp and tunnels
-  via sing-box/WireGuard. Selecting MASQUE in Settings changes nothing
-  in the connect flow yet (the service does not read the setting).
-- No Gradle/NDK build wiring. `cargo-ndk` config, NDK version pinning,
-  ABI targets, and the GitHub Actions build step are a **documented TODO**
-  (below) — they cannot be verified without actually building, and guessing
-  them into the release workflow could break the working v1.0.x builds.
+- **Never compiled or run.** No `cargo check`, no APK build, no device
+  test was possible here. Expect compile errors, most likely around
+  `quiche`/`boring` versions and the BoringSSL CMake build on Android.
+  Fix them against the first real build log, do not guess further.
+- **Cannot connect yet.** The transport needs the P-256 client
+  certificate (`masque_identity`). Gora's `WarpAccount` holds WireGuard
+  Curve25519 keys only — those cannot authenticate a MASQUE connection.
+  Until step 3 enrolls the identity, MASQUE always fails fast with
+  `ERROR_NO_IDENTITY` and WireGuard takes over. This is by design, not
+  a bug: the UI must never show a spinner for it.
+- No endpoint selection for MASQUE (always `engage.cloudflareclient.com:443`),
+  no chain proxy, no endpoint subscriptions, no scenes, no network
+  handover for the MASQUE path (a network change restarts the whole
+  connect, like the WireGuard failover path).
+- No Gradle/NDK build wiring was added: it cannot be verified without
+  building, and guessing it into the release workflow could break the
+  working v1.0.x builds. See below.
 
-## Build wiring (TODO for step 2)
+## Build wiring (TODO — do this first in step 3, before identity work)
 
 1. Install Rust 1.97.1 + `cargo-ndk` in CI and locally; pin Android NDK
-   (Usque uses 29.0.14206865) — the release workflow currently installs
-   SDK 36 only and must gain an NDK step.
-2. `cargo ndk -t aarch64-linux-android -t armv7-linux-androideabi -t x86_64-linux-android -o app/src/main/jniLibs build --release` (or an
-   equivalent Gradle `exec` task) producing `libgora_masque.so` per ABI.
-3. Add `rust/masque-engine/` to a Cargo workspace (or keep it standalone
-   with a lockfile) and vendor/pin `quiche`, `smoltcp`,
-   `ts_netstack_smoltcp` the way Usque does (`third_party/` + `[patch]`).
-4. Only then: port the transport — `masque_runtime.rs` equivalent
-   (quiche QUIC + CONNECT-IP to `engage.cloudflareclient.com:443`),
-   TUN pump, smoltcp netstack, WARP identity/registration reuse from
-   Gora's existing `WarpAccount`, and wire `GoraVpnService` to call
-   `MasqueEngine.start(tunFd, profileJson, warpSecret)` when
-   `settings.tunnelEngine == MASQUE`, with WireGuard as fallback.
+   29.0.14206865 (Usque's version) — the release workflow currently
+   installs SDK 36 only and must gain an NDK step. The workflow file
+   cannot be written by the GitHub integration (403 on workflow files),
+   so edit `.github/workflows/release.yml` in the web UI.
+2. Run `cargo check` for the crate on the host first (catches API drift
+   in `quiche 0.30` / `boring 4` cheaply), then:
+   `cargo ndk -t aarch64-linux-android -t armv7-linux-androideabi -t x86_64-linux-android -o app/src/main/jniLibs build --release`
+   producing `libgora_masque.so` per ABI. Commit a `Cargo.lock` for the
+   crate so the `quiche`/`boring` versions are pinned.
+3. Add a CI job that builds the `.so` and runs the Android build with
+   it present; keep the release workflow green when the `.so` is absent
+   (MASQUE falls back to WireGuard, but `System.loadLibrary` must not
+   crash the app — it is already guarded in `MasqueEngine.kt`).
 
-## Biggest risks for step 2
+## Step 3: MASQUE identity enrollment (the missing piece)
 
-1. **Size/complexity**: Usque's transport is tens of thousands of lines
-   across `usque-transport` + `usque-core` + vendored quiche/smoltcp.
-   Porting it wholesale is weeks of work; a minimal MASQUE-only client
-   (QUIC + CONNECT-IP + TUN pump) is the realistic scope.
-2. **Vendored C/C++ deps**: quiche depends on BoringSSL (`boring-sys`),
-   which needs NDK/CMake care on Android (Usque carries a patched
-   vendored copy). Build failures here are likely.
-3. **WARP identity**: MASQUE needs the same WARP account (keys,
-   `client_id`, token) Gora already registers — reuse it, do not
-   re-implement registration in Rust.
-4. **TUN fd ownership**: the fd must be passed from `VpnService` to Rust
-   exactly once and closed exactly once; Usque's `attach_tun`/`detach_tun`
-   pattern should be followed.
-5. **Fallback discipline**: MASQUE must stay experimental and WireGuard
-   must stay default until MASQUE is proven on the user's network.
+Usque authenticates MASQUE with an mTLS client certificate: a P-256
+keypair generated on-device, with a certificate issued for the WARP
+account (see Usque `crates/usque-core/src/registration.rs` and
+`identity.rs`, MIT reference — read them, do not copy wholesale).
+Gora must add an enrollment step that, after WARP registration,
+generates the P-256 keypair, obtains the client certificate from
+Cloudflare, stores cert + key in the secure secret store
+(`SecureSecretStore`), and passes them as `masque_identity` in the
+profile JSON. Until that lands, MASQUE is a transport without
+credentials. The enrollment request/response format is the main thing
+step 3 must verify against Usque's registration code and, ideally, a
+real device test.
+
+## Biggest remaining risks
+
+1. **Uncompiled code**: `quiche 0.30` / `boring 4` API drift and the
+   BoringSSL CMake build on Android are the likeliest first failures.
+2. **Identity enrollment (step 3)** is a whole second protocol flow;
+   without it MASQUE can never connect, however good the transport is.
+3. **TUN fd ownership**: Rust `dup()`s the fd and Kotlin closes the
+   original — if either side closes twice or the engine outlives the
+   service, the fd can leak or the pump can read a dead fd.
+4. **QUIC socket protection**: Rust calls `VpnService.protect(fd)` via
+   JNI; if that call ever fails, QUIC packets loop into the TUN and the
+   handshake times out (15s) instead of connecting.
+5. **Fallback discipline**: MASQUE stays experimental and WireGuard
+   stays default until MASQUE is proven on the user's network.
