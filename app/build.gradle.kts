@@ -131,13 +131,26 @@ android {
 val buildMasqueEngine = tasks.register("buildMasqueEngine", Exec::class) {
     description = "Build the Rust MASQUE engine (libgora_masque.so) per ABI with cargo-ndk; warns and skips if the Rust toolchain is absent."
     group = "build"
+    // NOTE: this build script lives in the app module, but the Rust crate
+    // and the build script live at the REPO ROOT (rust/masque-engine/,
+    // scripts/). Gradle resolves a task's relative input/output paths
+    // against this module's projectDir (app/), NOT against workingDir —
+    // so relative paths here would wrongly point at
+    // app/rust/masque-engine/... and fail input validation (v1.0.12 run:
+    // "property '$1' specifies directory '.../app/rust/masque-engine/src'
+    // which doesn't exist"). Resolve every path from the root project.
     workingDir = rootDir
-    commandLine("bash", "scripts/build-masque-android.sh")
+    commandLine("bash", rootProject.file("scripts/build-masque-android.sh").absolutePath)
     // Re-run when the Rust sources or the script change.
-    inputs.dir("rust/masque-engine/src")
-    inputs.file("rust/masque-engine/Cargo.toml")
-    inputs.file("scripts/build-masque-android.sh")
-    outputs.dir("app/src/main/jniLibs")
+    inputs.dir(rootProject.file("rust/masque-engine/src"))
+    inputs.file(rootProject.file("rust/masque-engine/Cargo.toml"))
+    inputs.file(rootProject.file("scripts/build-masque-android.sh"))
+    outputs.dir(rootProject.file("app/src/main/jniLibs"))
+    // The CI workflow already builds the .so files in its own MASQUE step
+    // before Gradle runs. Gradle's up-to-date check (inputs above vs the
+    // outputs above) then skips this task as UP-TO-DATE instead of
+    // rebuilding — no double build. A local build without the workflow
+    // step builds the .so here instead.
 }
 // Hook into every variant's native-libs merge so the .so is built before
 // packaging, for both debug and release.
