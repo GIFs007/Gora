@@ -17,6 +17,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +51,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -462,6 +464,11 @@ private fun GoraRootApp(
                                 val selected = currentTab == tab
                                 NavigationRailItem(
                                     selected = selected,
+                                    colors = NavigationRailItemDefaults.colors(
+                                        indicatorColor = colors.primaryContainer,
+                                        selectedIconColor = colors.primary,
+                                        selectedTextColor = colors.primary
+                                    ),
                                     onClick = {
                                         currentTab = tab
                                         if (tab == GoraTab.SETTINGS) viewModel.refreshBatteryExemption()
@@ -635,7 +642,11 @@ private fun MinimalBottomNavBar(
                         modifier = Modifier
                             .weight(1f)
                             .height(54.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(MaterialTheme.shapes.small)
+                            .background(
+                                if (selected) colors.primaryContainer else Color.Transparent,
+                                MaterialTheme.shapes.small
+                            )
                             .clickable { onSelectTab(tab) }
                             .testTag("nav_${tab.route}"),
                         horizontalAlignment = Alignment.CenterHorizontally,

@@ -36,7 +36,9 @@ import com.gora.vpn.data.model.ConnectivityCheckStatus
 import com.gora.vpn.data.model.VpnConnectionState
 import com.gora.vpn.data.model.VpnStats
 import com.gora.vpn.ui.theme.JetBrainsMonoFontFamily
+import com.gora.vpn.ui.components.GoraCard
 import com.gora.vpn.ui.theme.LocalGoraColors
+import com.gora.vpn.ui.components.GoraTopBar
 import com.gora.vpn.ui.util.FormatUtils
 
 /**
@@ -62,13 +64,10 @@ fun NetworkQualityScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = colors.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Network Quality") },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("quality_back_button")) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                }
+            GoraTopBar(
+                title = "Network Quality",
+                onBack = onBack,
+                backTestTag = "quality_back_button"
             )
         }
     ) { padding ->
@@ -79,7 +78,7 @@ fun NetworkQualityScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 16.dp)
                 .widthIn(max = 600.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -118,12 +117,7 @@ fun NetworkQualityScreen(
             }
 
             // In-memory trend chart (download & upload)
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = colors.surface,
-                border = BorderStroke(1.dp, goraColors.cardBorder)
-            ) {
+            GoraCard {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text("Live Session Trend (in-memory only)", style = MaterialTheme.typography.titleMedium)
                     Text(
@@ -171,14 +165,14 @@ fun NetworkQualityScreen(
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = colors.surfaceVariant.copy(alpha = 0.35f)
             ) {
                 Text(
                     text = "Packet loss and PMTU counters are unavailable in WireGuard/libbox mode by design. Quality history stays in memory only and is cleared when the app closes.",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
-                    modifier = Modifier.padding(14.dp)
+                    modifier = Modifier.padding(16.dp)
                 )
             }
         }
@@ -187,13 +181,8 @@ fun NetworkQualityScreen(
 
 @Composable
 private fun MetricBox(label: String, value: String, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, LocalGoraColors.current.cardBorder)
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+    GoraCard(modifier = modifier) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(4.dp))
             Text(

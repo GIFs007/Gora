@@ -65,6 +65,8 @@ import com.google.android.gms.ads.nativead.NativeAd
 import com.gora.vpn.data.model.AppSettings
 import com.gora.vpn.data.model.EndpointEntry
 import com.gora.vpn.ui.ScanUiState
+import com.gora.vpn.ui.components.GoraCard
+import com.gora.vpn.ui.components.GoraIconTile
 import com.gora.vpn.ui.theme.JetBrainsMonoFontFamily
 import com.gora.vpn.ui.theme.LocalGoraColors
 import com.gora.vpn.ui.util.FormatUtils
@@ -102,7 +104,7 @@ fun ServersScreen(
                 .fillMaxSize()
                 .widthIn(max = 640.dp),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Header + Scan All Button
             item {
@@ -153,7 +155,7 @@ fun ServersScreen(
                     Button(
                         onClick = onScanAll,
                         enabled = !scanState.isScanning,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.testTag("scan_endpoints_button")
                     ) {
                         Icon(
@@ -199,12 +201,12 @@ fun ServersScreen(
             item {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = colors.primaryContainer.copy(alpha = 0.45f),
                     border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.3f))
                 ) {
                     Row(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(16.dp),
                         verticalAlignment = Alignment.Top
                     ) {
                         Icon(
@@ -239,7 +241,7 @@ fun ServersScreen(
                     val unlocked = settings.isPremiumPoolUnlocked
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = MaterialTheme.shapes.large,
                         color = if (unlocked) goraColors.connectedContainer else colors.surface,
                         border = BorderStroke(
                             1.dp,
@@ -249,7 +251,7 @@ fun ServersScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
+                                .padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -257,24 +259,17 @@ fun ServersScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (unlocked) {
+                                GoraIconTile(
+                                    icon = if (unlocked) Icons.Rounded.AutoAwesome else Icons.Rounded.Bolt,
+                                    tint = if (unlocked) goraColors.connected else goraColors.warning,
+                                    containerColor = if (unlocked) {
                                         goraColors.connected.copy(alpha = 0.2f)
                                     } else {
                                         goraColors.warningContainer
                                     },
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = if (unlocked) Icons.Rounded.AutoAwesome else Icons.Rounded.Bolt,
-                                            contentDescription = null,
-                                            tint = if (unlocked) goraColors.connected else goraColors.warning,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
-                                }
+                                    size = 40.dp,
+                                    iconSize = 22.dp
+                                )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
                                     Text(
@@ -304,7 +299,7 @@ fun ServersScreen(
                                         containerColor = goraColors.warning,
                                         contentColor = colors.background
                                     ),
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = MaterialTheme.shapes.small,
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                     modifier = Modifier.testTag("watch_ad_unlock_button")
                                 ) {
@@ -331,13 +326,8 @@ fun ServersScreen(
 
             // Custom Endpoint Input Card
             item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = colors.surface,
-                    border = BorderStroke(1.dp, goraColors.cardBorder)
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
+                GoraCard {
+                    Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Rounded.Tune,
@@ -395,7 +385,7 @@ fun ServersScreen(
                                 onClick = {
                                     if (onAddCustomEndpoint(customInput)) customInput = ""
                                 },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = MaterialTheme.shapes.small,
                                 modifier = Modifier
                                     .height(54.dp)
                                     .testTag("custom_endpoint_apply_button")
@@ -410,32 +400,24 @@ fun ServersScreen(
             // Auto (Fastest) Selector Card
             item {
                 val isSelected = settings.selectedEndpoint == AppSettings.AUTO_ENDPOINT
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable(onClick = onSelectAuto)
-                        .testTag("endpoint_auto_card"),
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (isSelected) colors.primaryContainer.copy(alpha = 0.5f) else colors.surface,
-                    border = BorderStroke(
-                        width = if (isSelected) 1.5.dp else 1.dp,
-                        color = if (isSelected) colors.primary else goraColors.cardBorder
-                    )
+                GoraCard(
+                    modifier = Modifier.testTag("endpoint_auto_card"),
+                    selected = isSelected,
+                    onClick = onSelectAuto
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
+                            GoraIconTile(
+                                icon = Icons.Rounded.AutoAwesome,
                                 tint = colors.primary,
-                                modifier = Modifier.size(22.dp)
+                                size = 40.dp,
+                                iconSize = 20.dp
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
@@ -505,23 +487,16 @@ private fun EndpointRowCard(
         else -> colors.error
     }
 
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(enabled = !isLocked, onClick = onClick)
-            .testTag("endpoint_row_${endpoint.host}_${endpoint.port}"),
-        shape = RoundedCornerShape(16.dp),
-        color = if (isSelected) colors.primaryContainer.copy(alpha = 0.4f) else colors.surface,
-        border = BorderStroke(
-            width = if (isSelected) 1.5.dp else 1.dp,
-            color = if (isSelected) colors.primary else goraColors.cardBorder
-        )
+    GoraCard(
+        modifier = Modifier.testTag("endpoint_row_${endpoint.host}_${endpoint.port}"),
+        selected = isSelected,
+        enabled = !isLocked,
+        onClick = onClick
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -529,15 +504,14 @@ private fun EndpointRowCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f)
             ) {
-                Icon(
-                    imageVector = if (isLocked) Icons.Rounded.Lock else Icons.Rounded.Router,
-                    contentDescription = null,
+                GoraIconTile(
+                    icon = if (isLocked) Icons.Rounded.Lock else Icons.Rounded.Router,
                     tint = when {
                         isLocked -> goraColors.warning
                         isSelected -> colors.primary
                         else -> colors.onSurfaceVariant
                     },
-                    modifier = Modifier.size(20.dp)
+                    containerColor = if (isSelected) colors.primaryContainer else colors.surfaceVariant
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -553,7 +527,7 @@ private fun EndpointRowCard(
                             Spacer(modifier = Modifier.width(6.dp))
                             Surface(
                                 color = goraColors.warningContainer,
-                                shape = RoundedCornerShape(6.dp)
+                                shape = MaterialTheme.shapes.small
                             ) {
                                 Text(
                                     text = stringResource(R.string.endpoint_premium_badge),
@@ -581,7 +555,7 @@ private fun EndpointRowCard(
                 if (endpoint.latencyMs != null) {
                     Surface(
                         color = pingColor.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(8.dp)
+                        shape = MaterialTheme.shapes.small
                     ) {
                         Text(
                             text = stringResource(R.string.endpoint_ms, endpoint.latencyMs),

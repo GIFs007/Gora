@@ -16,12 +16,13 @@ android {
     applicationId = "com.gora.vpn"
     minSdk = 24
     targetSdk = 36
-    // Keep versionName in step with the release tag (v1.0.24): About and
+    // Fresh start: version reset to 1.0.0 with the Muse-style UI redesign.
+    // Keep versionName in step with the release tag: About and
     // Diagnostics show BuildConfig.VERSION_NAME, so a stale value here
     // makes every build report the same version and a wrong build
     // cannot be told apart from the right one.
-    versionCode = 24
-    versionName = "1.0.24"
+    versionCode = 1
+    versionName = "1.0.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

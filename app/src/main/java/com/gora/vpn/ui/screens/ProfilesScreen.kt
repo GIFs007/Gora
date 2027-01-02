@@ -54,6 +54,9 @@ import com.gora.vpn.data.model.EndpointSelectionMode
 import com.gora.vpn.data.model.TransportPreference
 import com.gora.vpn.data.model.WarpAccount
 import com.gora.vpn.ui.components.AdBannerSlot
+import com.gora.vpn.ui.components.GoraIconTile
+import com.gora.vpn.ui.components.GoraSectionHeader
+import com.gora.vpn.ui.components.GoraCard
 import com.gora.vpn.ui.theme.LocalGoraColors
 import java.util.UUID
 
@@ -86,7 +89,7 @@ fun ProfilesScreen(
                 .fillMaxSize()
                 .widthIn(max = 640.dp),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
                 Row(
@@ -106,7 +109,7 @@ fun ProfilesScreen(
                                 name = "Scene ${scenes.size + 1}"
                             )
                         },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.testTag("new_scene_button")
                     ) {
                         Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
@@ -118,21 +121,15 @@ fun ProfilesScreen(
 
             // Manage Accounts shortcut card
             item {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .clickable(onClick = onOpenAccounts)
-                        .testTag("manage_accounts_card"),
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.surface,
-                    border = BorderStroke(1.dp, goraColors.cardBorder)
+                GoraCard(
+                    modifier = Modifier.testTag("manage_accounts_card"),
+                    onClick = onOpenAccounts
                 ) {
                     Row(
                         modifier = Modifier.padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.ManageAccounts, null, tint = colors.primary, modifier = Modifier.size(26.dp))
+                        GoraIconTile(icon = Icons.Rounded.ManageAccounts, tint = colors.primary, size = 44.dp, iconSize = 22.dp)
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Manage accounts", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
@@ -153,21 +150,15 @@ fun ProfilesScreen(
 
             // WARP Nodes scanner shortcut card
             item {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .clickable(onClick = onOpenNodes)
-                        .testTag("open_nodes_scanner_card"),
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.surface,
-                    border = BorderStroke(1.dp, goraColors.cardBorder)
+                GoraCard(
+                    modifier = Modifier.testTag("open_nodes_scanner_card"),
+                    onClick = onOpenNodes
                 ) {
                     Row(
                         modifier = Modifier.padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.Radar, null, tint = colors.primary, modifier = Modifier.size(24.dp))
+                        GoraIconTile(icon = Icons.Rounded.Radar, tint = colors.primary, size = 44.dp, iconSize = 22.dp)
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text("WARP Nodes & Latency Scanner", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
@@ -183,39 +174,28 @@ fun ProfilesScreen(
             }
 
             item {
-                Text(
+                GoraSectionHeader(
                     text = "SCENES (${scenes.size})",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                    color = colors.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp, start = 4.dp)
+                    modifier = Modifier.padding(top = 6.dp)
                 )
             }
 
             items(scenes, key = { it.id }) { scene ->
                 val isSelected = scene.id == activeSceneId
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .clickable { onUseScene(scene.id) }
-                        .testTag("scene_card_${scene.id}"),
-                    shape = RoundedCornerShape(18.dp),
-                    color = if (isSelected) colors.primaryContainer.copy(alpha = 0.45f) else colors.surface,
-                    border = BorderStroke(
-                        if (isSelected) 1.5.dp else 1.dp,
-                        if (isSelected) colors.primary else goraColors.cardBorder
-                    )
+                GoraCard(
+                    modifier = Modifier.testTag("scene_card_${scene.id}"),
+                    selected = isSelected,
+                    onClick = { onUseScene(scene.id) }
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
+                    Column(modifier = Modifier.padding(16.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.Tune,
-                                contentDescription = null,
+                            GoraIconTile(
+                                icon = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.Tune,
                                 tint = if (isSelected) colors.primary else colors.onSurfaceVariant,
-                                modifier = Modifier.size(22.dp)
+                                containerColor = if (isSelected) colors.primaryContainer else colors.surfaceVariant
                             )
                             Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -228,7 +208,7 @@ fun ProfilesScreen(
                             }
                             if (isSelected) {
                                 Surface(
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = MaterialTheme.shapes.small,
                                     color = colors.primary.copy(alpha = 0.16f)
                                 ) {
                                     Text(
@@ -357,6 +337,7 @@ private fun SceneEditorDialog(
         },
         confirmButton = {
             Button(
+                shape = MaterialTheme.shapes.medium,
                 onClick = {
                     val p = port.toIntOrNull()?.coerceIn(1, 65535) ?: 443
                     onSave(

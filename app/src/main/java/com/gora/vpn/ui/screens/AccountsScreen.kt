@@ -48,7 +48,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.gora.vpn.data.model.WarpAccount
 import com.gora.vpn.ui.theme.JetBrainsMonoFontFamily
+import com.gora.vpn.ui.components.GoraCard
+import com.gora.vpn.ui.components.GoraIconTile
 import com.gora.vpn.ui.theme.LocalGoraColors
+import com.gora.vpn.ui.components.GoraTopBar
 import com.gora.vpn.ui.util.FormatUtils
 
 /**
@@ -79,13 +82,10 @@ fun AccountsScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = colors.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Accounts") },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("accounts_back_button")) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                }
+            GoraTopBar(
+                title = "Accounts",
+                onBack = onBack,
+                backTestTag = "accounts_back_button"
             )
         }
     ) { padding ->
@@ -96,21 +96,17 @@ fun AccountsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 16.dp)
                 .widthIn(max = 600.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Active Account Summary
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = colors.surface,
-                border = BorderStroke(1.dp, goraColors.cardBorder)
-            ) {
+            GoraCard {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Rounded.VerifiedUser,
-                            contentDescription = null,
-                            tint = if (account?.isWarpPlus == true) goraColors.connected else colors.primary
+                        GoraIconTile(
+                            icon = Icons.Rounded.VerifiedUser,
+                            tint = if (account?.isWarpPlus == true) goraColors.connected else colors.primary,
+                            size = 40.dp,
+                            iconSize = 20.dp
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
@@ -146,7 +142,7 @@ fun AccountsScreen(
             // Consumer WARP Actions
             OutlinedButton(
                 onClick = { showLicenseDialog = true },
-                shape = RoundedCornerShape(14.dp),
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth().height(50.dp)
             ) {
                 Icon(Icons.Rounded.Key, null, Modifier.size(18.dp))
@@ -156,7 +152,7 @@ fun AccountsScreen(
 
             OutlinedButton(
                 onClick = onRotateKeys,
-                shape = RoundedCornerShape(14.dp),
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth().height(50.dp)
             ) {
                 Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
@@ -167,7 +163,7 @@ fun AccountsScreen(
             // Zero Trust (Experimental)
             OutlinedButton(
                 onClick = { showZeroTrustDialog = true },
-                shape = RoundedCornerShape(14.dp),
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth().height(50.dp).testTag("zero_trust_login_button")
             ) {
                 Icon(Icons.Rounded.Business, null, Modifier.size(18.dp))
@@ -176,12 +172,7 @@ fun AccountsScreen(
             }
 
             // Upstream config.json Import / Export
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = colors.surface,
-                border = BorderStroke(1.dp, goraColors.cardBorder)
-            ) {
+            GoraCard {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("config.json Transfer (usque-compatible)", style = MaterialTheme.typography.titleMedium)
                     Text(
@@ -192,7 +183,7 @@ fun AccountsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
                             onClick = onImportConfigJson,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = MaterialTheme.shapes.small,
                             modifier = Modifier.weight(1f).height(48.dp).testTag("import_config_json_btn")
                         ) {
                             Icon(Icons.Rounded.UploadFile, null, Modifier.size(18.dp))
@@ -202,7 +193,7 @@ fun AccountsScreen(
                         OutlinedButton(
                             onClick = { showExportWarning = true },
                             enabled = account != null,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = MaterialTheme.shapes.small,
                             modifier = Modifier.weight(1f).height(48.dp).testTag("export_config_json_btn")
                         ) {
                             Icon(Icons.Rounded.Download, null, Modifier.size(18.dp))

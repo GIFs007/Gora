@@ -95,11 +95,37 @@ private val GoraLightColorScheme = lightColorScheme(
     onErrorContainer = GoraRedLight
 )
 
+/**
+ * Muse-style design tokens — one scale for every screen.
+ *
+ * Spacing: generous, consistent gutters (20dp screen edge, 16dp between
+ * sections, 16dp inside cards). Radii: soft and calm (12dp small controls,
+ * 16dp buttons/rows, 20dp cards, 28dp hero cards and sheets). All screens
+ * and shared components read these tokens instead of inventing values.
+ */
+object GoraSpacing {
+    val screenHorizontal = 20.dp
+    val screenVertical = 16.dp
+    val sectionGap = 16.dp
+    val cardPadding = 16.dp
+    val rowPaddingVertical = 12.dp
+    val iconGap = 12.dp
+    val chipGap = 8.dp
+    val dividerInset = 16.dp
+}
+
+object GoraRadii {
+    val small = 12.dp
+    val medium = 16.dp
+    val large = 20.dp
+    val extraLarge = 28.dp
+}
+
 private val GoraShapes = Shapes(
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(18.dp),
-    extraLarge = RoundedCornerShape(24.dp)
+    small = RoundedCornerShape(GoraRadii.small),
+    medium = RoundedCornerShape(GoraRadii.medium),
+    large = RoundedCornerShape(GoraRadii.large),
+    extraLarge = RoundedCornerShape(GoraRadii.extraLarge)
 )
 
 @Composable

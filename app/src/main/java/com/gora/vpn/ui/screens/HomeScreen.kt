@@ -83,6 +83,8 @@ import com.gora.vpn.data.model.VpnStats
 import com.gora.vpn.data.model.WarpAccount
 import com.gora.vpn.ui.components.AdBannerSlot
 import com.gora.vpn.ui.components.ConnectionStepsCard
+import com.gora.vpn.ui.components.GoraCard
+import com.gora.vpn.ui.components.GoraIconTile
 import com.gora.vpn.ui.components.deriveConnectionSteps
 import com.gora.vpn.ui.theme.JetBrainsMonoFontFamily
 import com.gora.vpn.ui.theme.LocalGoraColors
@@ -174,7 +176,7 @@ fun HomeScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .heightIn(min = minContentHeight)
-                .padding(horizontal = if (isWideScreen) 40.dp else 24.dp)
+                .padding(horizontal = if (isWideScreen) 40.dp else 20.dp)
                 .padding(top = 14.dp, bottom = scrollBottomPad),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
@@ -315,7 +317,7 @@ fun HomeScreen(
                 if (connectionState is VpnConnectionState.Error) {
                     Spacer(modifier = Modifier.height(12.dp))
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.small,
                         color = colors.errorContainer,
                         border = BorderStroke(1.dp, colors.error.copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth()
@@ -377,12 +379,7 @@ fun HomeScreen(
                     .widthIn(max = 520.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.surface,
-                    border = BorderStroke(1.dp, goraColors.cardBorder)
-                ) {
+                GoraCard {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         // Row 1: Exit IP & Country
                         val trace = stats.trace
@@ -394,13 +391,12 @@ fun HomeScreen(
                                 .testTag("exit_ip_card"),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Public,
-                                contentDescription = stringResource(R.string.exit_ip_title),
+                            GoraIconTile(
+                                icon = Icons.Rounded.Public,
                                 tint = if (trace?.warpStatus == "on" || trace?.warpStatus == "plus") {
                                     goraColors.connected
                                 } else colors.onSurfaceVariant,
-                                modifier = Modifier.size(19.dp)
+                                containerColor = colors.surfaceVariant
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -466,11 +462,10 @@ fun HomeScreen(
                                 .testTag("home_endpoint_chip"),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Router,
-                                contentDescription = stringResource(R.string.active_endpoint_label),
+                            GoraIconTile(
+                                icon = Icons.Rounded.Router,
                                 tint = colors.primary,
-                                modifier = Modifier.size(19.dp)
+                                containerColor = colors.surfaceVariant
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -529,11 +524,10 @@ fun HomeScreen(
                                 .padding(horizontal = 16.dp, vertical = 13.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Dns,
-                                contentDescription = stringResource(R.string.dns_badge_label),
+                            GoraIconTile(
+                                icon = Icons.Rounded.Dns,
                                 tint = colors.tertiary,
-                                modifier = Modifier.size(19.dp)
+                                containerColor = colors.tertiaryContainer
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -628,7 +622,7 @@ fun HomeScreen(
                         color = colors.onSurfaceVariant.copy(alpha = 0.72f),
                         modifier = Modifier
                             .padding(top = 6.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(MaterialTheme.shapes.small)
                             .clickable { onCopyText("Gora Proxy", proxyAddr) }
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     )
@@ -674,7 +668,7 @@ private fun MinimalTopHeader(
                 Spacer(modifier = Modifier.width(8.dp))
                 Surface(
                     color = colors.primaryContainer,
-                    shape = RoundedCornerShape(6.dp)
+                    shape = MaterialTheme.shapes.small
                 ) {
                     Text(
                         text = if (isPro) "PRO" else "WARP+",
@@ -868,9 +862,9 @@ private fun MinimalModeChip(
     Surface(
         modifier = modifier
             .height(50.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(MaterialTheme.shapes.medium)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
         color = if (active) colors.primaryContainer else colors.surface,
         border = BorderStroke(
             width = 1.dp,

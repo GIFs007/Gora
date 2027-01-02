@@ -166,7 +166,7 @@ fun OnboardingScreen(
                             color = colors.onSurfaceVariant
                         )
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = MaterialTheme.shapes.medium,
                             color = colors.surface,
                             border = BorderStroke(1.dp, goraColors.cardBorder)
                         ) {
@@ -174,7 +174,7 @@ fun OnboardingScreen(
                                 text = "Unofficial client notice: Gora is not affiliated with, sponsored by, or endorsed by Cloudflare, Inc. Cloudflare, WARP, and Cloudflare One are trademarks of Cloudflare, Inc.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant,
-                                modifier = Modifier.padding(14.dp)
+                                modifier = Modifier.padding(16.dp)
                             )
                         }
                     }
@@ -223,7 +223,7 @@ fun OnboardingScreen(
                         }
                     }
 
-                    2 -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    2 -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Icon(
                             Icons.Rounded.Policy,
                             contentDescription = null,
@@ -247,7 +247,7 @@ fun OnboardingScreen(
                         ).forEach { (label, url) ->
                             OutlinedButton(
                                 onClick = { onOpenUrl(url) },
-                                shape = RoundedCornerShape(14.dp),
+                                shape = MaterialTheme.shapes.medium,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
@@ -273,7 +273,7 @@ fun OnboardingScreen(
                         }
                     }
 
-                    else -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    else -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Icon(
                             Icons.Rounded.AccountBalanceWallet,
                             contentDescription = null,
@@ -299,7 +299,7 @@ fun OnboardingScreen(
                         )
                         OutlinedButton(
                             onClick = onPickConfigJson,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = MaterialTheme.shapes.medium,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
@@ -327,7 +327,7 @@ fun OnboardingScreen(
                 if (step > 0) {
                     OutlinedButton(
                         onClick = { step-- },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.height(50.dp)
                     ) { Text("Back") }
                 }
@@ -339,7 +339,7 @@ fun OnboardingScreen(
                         }
                     },
                     enabled = step != 2 || termsAccepted,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier
                         .weight(1f)
                         .height(50.dp)

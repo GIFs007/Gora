@@ -41,7 +41,9 @@ import com.gora.vpn.data.model.AppSettings
 import com.gora.vpn.data.model.VpnStats
 import com.gora.vpn.data.model.WarpAccount
 import com.gora.vpn.ui.theme.JetBrainsMonoFontFamily
+import com.gora.vpn.ui.components.GoraCard
 import com.gora.vpn.ui.theme.LocalGoraColors
+import com.gora.vpn.ui.components.GoraTopBar
 import com.gora.vpn.vpn.DiagnosticLogEntry
 
 /**
@@ -73,13 +75,10 @@ fun DiagnosticsScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = colors.background,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.diagnostics_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("diagnostics_back_button")) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                }
+            GoraTopBar(
+                title = stringResource(R.string.diagnostics_title),
+                onBack = onBack,
+                backTestTag = "diagnostics_back_button"
             )
         }
     ) { padding ->
@@ -89,15 +88,11 @@ fun DiagnosticsScreen(
                 .padding(padding)
                 .padding(horizontal = 20.dp, vertical = 16.dp)
                 .widthIn(max = 640.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // State summary header
             item {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.surface,
-                    border = BorderStroke(1.dp, goraColors.cardBorder)
-                ) {
+                GoraCard {
                     Column(modifier = Modifier.padding(16.dp)) {
                         SummaryRow(
                             label = "App version",
@@ -142,6 +137,7 @@ fun DiagnosticsScreen(
                 ) {
                     Button(
                         onClick = onCopy,
+                        shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.testTag("diagnostics_copy_button")
                     ) {
                         Text(stringResource(R.string.diagnostics_copy))

@@ -63,6 +63,11 @@ import com.gora.vpn.data.model.DnsTransport
 import com.gora.vpn.data.model.RuleAction
 import com.gora.vpn.data.model.RuleMatchType
 import com.gora.vpn.data.model.TunStack
+import com.gora.vpn.ui.components.GoraCard
+import com.gora.vpn.ui.components.GoraDivider
+import com.gora.vpn.ui.components.GoraIconTile
+import com.gora.vpn.ui.components.GoraScreenTitle
+import com.gora.vpn.ui.components.GoraSectionHeader
 import com.gora.vpn.ui.theme.JetBrainsMonoFontFamily
 import com.gora.vpn.ui.theme.LocalGoraColors
 
@@ -112,21 +117,13 @@ fun RulesScreen(
                 .fillMaxSize()
                 .widthIn(max = 640.dp),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                Column {
-                    Text(
-                        text = stringResource(R.string.rules_title),
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = colors.onBackground
-                    )
-                    Text(
-                        text = stringResource(R.string.rules_apply_notice),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant
-                    )
-                }
+                GoraScreenTitle(
+                    title = stringResource(R.string.rules_title),
+                    subtitle = stringResource(R.string.rules_apply_notice)
+                )
             }
 
             // Concurrent Modes: TUN + SOCKS5 + HTTP
@@ -136,14 +133,12 @@ fun RulesScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.VpnKey,
-                            contentDescription = null,
-                            tint = colors.primary,
-                            modifier = Modifier.size(20.dp)
+                        GoraIconTile(
+                            icon = Icons.Rounded.VpnKey,
+                            tint = colors.primary
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -168,7 +163,7 @@ fun RulesScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp)
+                                .padding(horizontal = 16.dp)
                                 .padding(bottom = 12.dp)
                         ) {
                             Text(
@@ -189,7 +184,7 @@ fun RulesScreen(
                         }
                     }
 
-                    HorizontalDivider(color = goraColors.cardBorder.copy(alpha = 0.6f), modifier = Modifier.padding(horizontal = 14.dp))
+                    GoraDivider()
 
                     // SOCKS5 Proxy
                     Row(
@@ -198,14 +193,13 @@ fun RulesScreen(
                             .clickable {
                                 onCopyAddress("SOCKS5", "127.0.0.1:${settings.socksProxyPort}")
                             }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Lan,
-                            contentDescription = null,
+                        GoraIconTile(
+                            icon = Icons.Rounded.Lan,
                             tint = colors.secondary,
-                            modifier = Modifier.size(20.dp)
+                            containerColor = colors.secondaryContainer
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -226,7 +220,7 @@ fun RulesScreen(
                         )
                     }
 
-                    HorizontalDivider(color = goraColors.cardBorder.copy(alpha = 0.6f), modifier = Modifier.padding(horizontal = 14.dp))
+                    GoraDivider()
 
                     // HTTP Proxy
                     Row(
@@ -235,14 +229,13 @@ fun RulesScreen(
                             .clickable {
                                 onCopyAddress("HTTP", "127.0.0.1:${settings.httpProxyPort}")
                             }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Http,
-                            contentDescription = null,
+                        GoraIconTile(
+                            icon = Icons.Rounded.Http,
                             tint = colors.tertiary,
-                            modifier = Modifier.size(20.dp)
+                            containerColor = colors.tertiaryContainer
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -272,7 +265,7 @@ fun RulesScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
@@ -299,20 +292,19 @@ fun RulesScreen(
                         }
                     }
 
-                    HorizontalDivider(color = goraColors.cardBorder.copy(alpha = 0.6f), modifier = Modifier.padding(horizontal = 14.dp))
+                    GoraDivider()
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onSetAdBlock(!settings.adBlockEnabled) }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Block,
-                            contentDescription = null,
+                        GoraIconTile(
+                            icon = Icons.Rounded.Block,
                             tint = colors.error,
-                            modifier = Modifier.size(20.dp)
+                            containerColor = colors.errorContainer
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -342,7 +334,7 @@ fun RulesScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
+                            .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -421,7 +413,7 @@ fun RulesScreen(
                                     )
                                 )
                             },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = MaterialTheme.shapes.small,
                             modifier = Modifier.align(Alignment.End)
                         ) {
                             Text(stringResource(R.string.rules_chain_save))
@@ -437,7 +429,7 @@ fun RulesScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
+                            .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -494,7 +486,7 @@ fun RulesScreen(
                                         newRuleValue = ""
                                     }
                                 },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = MaterialTheme.shapes.small,
                                 modifier = Modifier
                                     .height(52.dp)
                                     .testTag("add_rule_button")
@@ -524,7 +516,7 @@ fun RulesScreen(
                     }
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = colors.surface,
                         border = BorderStroke(1.dp, goraColors.cardBorder)
                     ) {
@@ -557,7 +549,7 @@ fun RulesScreen(
                             }
                             Surface(
                                 color = badgeColor.copy(alpha = 0.16f),
-                                shape = RoundedCornerShape(6.dp)
+                                shape = MaterialTheme.shapes.small
                             ) {
                                 Text(
                                     text = rule.action.label,
@@ -589,25 +581,10 @@ fun RulesScreen(
 
 @Composable
 private fun RulesSectionHeader(text: String) {
-    Text(
-        text = text.uppercase(),
-        style = MaterialTheme.typography.labelSmall.copy(
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 0.8.sp
-        ),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
-    )
+    GoraSectionHeader(text = text)
 }
 
 @Composable
 private fun RulesCard(content: @Composable () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, LocalGoraColors.current.cardBorder)
-    ) {
-        Column { content() }
-    }
+    GoraCard { content() }
 }

@@ -49,7 +49,9 @@ import com.gora.vpn.monetization.AppConfig
 import com.gora.vpn.monetization.Ed25519LicenseVerifier
 import com.gora.vpn.monetization.EntitlementState
 import com.gora.vpn.ui.theme.JetBrainsMonoFontFamily
+import com.gora.vpn.ui.components.GoraCard
 import com.gora.vpn.ui.theme.LocalGoraColors
+import com.gora.vpn.ui.components.GoraTopBar
 import java.text.DateFormat
 import java.util.Date
 
@@ -82,13 +84,10 @@ fun PaywallScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = colors.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Gora Pro — Remove ads") },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("paywall_back_button")) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                }
+            GoraTopBar(
+                title = "Gora Pro — Remove ads",
+                onBack = onBack,
+                backTestTag = "paywall_back_button"
             )
         }
     ) { padding ->
@@ -104,7 +103,7 @@ fun PaywallScreen(
             if (entitlement.removeAds) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
+                    shape = MaterialTheme.shapes.extraLarge,
                     color = goraColors.connectedContainer,
                     border = BorderStroke(1.dp, goraColors.connected.copy(alpha = 0.5f))
                 ) {
@@ -156,7 +155,7 @@ fun PaywallScreen(
             } else {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
+                    shape = MaterialTheme.shapes.extraLarge,
                     color = colors.surface,
                     border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.35f))
                 ) {
@@ -199,7 +198,7 @@ fun PaywallScreen(
                         Button(
                             onClick = onOpenCheckout,
                             enabled = AppConfig.isCheckoutConfigured,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = MaterialTheme.shapes.medium,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp)
@@ -222,7 +221,7 @@ fun PaywallScreen(
                         }
                         OutlinedButton(
                             onClick = { showCodeInput = !showCodeInput },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = MaterialTheme.shapes.medium,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
@@ -236,12 +235,7 @@ fun PaywallScreen(
                 }
 
                 if (showCodeInput) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        color = colors.surface,
-                        border = BorderStroke(1.dp, goraColors.cardBorder)
-                    ) {
+                    GoraCard {
                         Column(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -284,6 +278,7 @@ fun PaywallScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Button(
                                     onClick = { onActivateCode(codeText) },
+                                    shape = MaterialTheme.shapes.medium,
                                     enabled = codeText.isNotBlank(),
                                     modifier = Modifier.testTag("activate_license_code_button")
                                 ) {
@@ -297,11 +292,11 @@ fun PaywallScreen(
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = colors.surfaceVariant.copy(alpha = 0.4f)
             ) {
                 Row(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(16.dp),
                     verticalAlignment = Alignment.Top
                 ) {
                     Icon(
