@@ -18,6 +18,7 @@ import com.gora.vpn.data.scanner.ScanProgress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
@@ -44,15 +45,27 @@ class GoraRepository(
     suspend fun getOrRegisterWarpAccount(): Result<WarpAccount> {
         val existing = preferences.getWarpAccount()
         if (existing != null) {
+            // A saved account without the 3-byte client_id (reserved) makes
+            // Cloudflare silently drop WireGuard packets ("connected, no
+            // internet"), so it is unusable even if every other field is set.
             val incomplete = existing.deviceId.isBlank() || existing.token.isBlank() ||
                 existing.privateKey.isBlank() || existing.publicKey.isBlank() ||
-                existing.peerPublicKey.isBlank() || existing.defaultEndpoint.isBlank()
+                existing.peerPublicKey.isBlank() || existing.defaultEndpoint.isBlank() ||
+                existing.clientIdBase64.isNullOrBlank()
             if (!incomplete) return Result.success(existing)
             preferences.clearWarpAccount()
         }
-        val registered = warpApi.registerDevice()
-        registered.onSuccess { preferences.saveWarpAccount(it) }
-        return registered
+        // Registration can fail on one transient network blip; retry once
+        // after a short pause instead of failing the whole connect tap.
+        var lastError: Throwable? = null
+        repeat(2) { attempt ->
+            val registered = warpApi.registerDevice()
+            registered.onSuccess { preferences.saveWarpAccount(it) }
+            if (registered.isSuccess) return registered
+            lastError = registered.exceptionOrNull()
+            if (attempt == 0) delay(1000)
+        }
+        return Result.failure(lastError ?: IllegalStateException("WARP registration failed"))
     }
 
     suspend fun rotateKeysAndReregister(): Result<WarpAccount> {
@@ -191,7 +204,7 @@ class GoraRepository(
     suspend fun buildFallbackCandidates(
         excludeAddresses: Set<String>,
         allowPremium: Boolean,
-        maxCandidates: Int = 4
+        maxCandidates: Int = 6
     ): List<String> {
         val lastWorking = preferences.getLastWorkingEndpoint()
         val all = endpointsFlow.first()
@@ -201,17 +214,24 @@ class GoraRepository(
         if (!lastWorking.isNullOrBlank() && lastWorking !in excludeAddresses) {
             candidates.add(lastWorking)
         }
-        // Cover distinct anycast subnets and UDP ports (2408, 4500, 500, 1701, 854)
-        // so restrictive Wi-Fi routers and mobile SIM carriers connect quickly
+        // Cover distinct anycast subnets and UDP ports (2408, 4500, 500, 1701,
+        // 443, 854) so restrictive Wi-Fi routers and mobile SIM carriers that
+        // block the standard WireGuard port still have a port to connect on.
         listOf(
             "162.159.192.1:2408",
             "162.159.193.1:2408",
             "162.159.192.1:4500",
             "162.159.192.1:500",
+            "162.159.192.1:443",
+            "162.159.193.1:443",
             "188.114.96.1:2408",
+            "188.114.96.1:4500",
             "162.159.195.1:2408",
+            "162.159.195.1:500",
             "162.159.192.1:1701",
-            "162.159.192.1:854"
+            "188.114.97.1:4500",
+            "162.159.192.1:854",
+            "162.159.193.5:890"
         ).forEach { addr ->
             if (addr !in excludeAddresses) candidates.add(addr)
         }
