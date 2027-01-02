@@ -7,13 +7,11 @@
 # or copy it in the GitHub web UI (Add file > Create new file).
 # After merging, pushing tag v1.0.0 triggers the build and creates Release
 # v1.0.0 with the release APK attached.
-#
 # The repo build already falls back to debug signing when no upload keystore
 # exists (see app/build.gradle.kts), so a release APK can be built without
 # secrets.
-#
-name: Build and Release
 
+name: Build and Release
 on:
   push:
     tags:
@@ -29,29 +27,25 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
+      - name: Install Android SDK 37
+        run: |
+          ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "build-tools;37.0.0" --sdk_root="$ANDROID_HOME"
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
-
       - name: Build release APK
         run: ./gradlew assembleRelease --stacktrace
-
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: gora-release-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
-
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
