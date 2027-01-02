@@ -6,14 +6,23 @@ import com.gora.vpn.data.model.TraceInfo
 import com.gora.vpn.data.model.WarpAccount
 import com.wireguard.crypto.KeyPair
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
+import java.net.Proxy
 import java.text.SimpleDateFormat
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -37,6 +46,23 @@ class WarpApiClient {
         .build()
 
     /**
+     * Client used only for WARP registration. It is deliberately stricter than
+     * [httpClient]: a hard call timeout so a stalled connection can never hang
+     * the UI on "Registering..." forever, no silent OkHttp retries (the caller
+     * retries with backoff instead), and NO_PROXY so the request always uses
+     * the physical network directly — never a system/local proxy and never a
+     * VPN tunnel that does not exist yet.
+     */
+    private val registrationClient: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .writeTimeout(8, TimeUnit.SECONDS)
+        .callTimeout(REGISTRATION_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(false)
+        .proxy(Proxy.NO_PROXY)
+        .build()
+
+    /**
      * Generates a WireGuard Curve25519 keypair on-device and registers a new
      * anonymous Cloudflare WARP device profile.
      */
@@ -57,31 +83,71 @@ class WarpApiClient {
             }
 
             val bodyText = bodyJson.toString()
+            // Bounded retries: each HTTP call has a hard 15s call timeout, so
+            // the whole registration can take at most ~3 attempts x 2 URLs x
+            // 15s, and GoraVpnService caps it further at 60s total. Before
+            // this fix the call had no call timeout and OkHttp silently
+            // retried, so the UI could sit on "Registering..." forever.
             var lastError: Throwable? = null
-            for (baseUrl in REGISTRATION_URLS) {
-                try {
-                    val request = Request.Builder()
-                        .url("$baseUrl/reg")
-                        .header("User-Agent", USER_AGENT)
-                        .header("CF-Client-Version", CF_CLIENT_VERSION)
-                        .header("Accept", "application/json")
-                        .post(bodyText.toRequestBody(jsonMediaType))
-                        .build()
+            repeat(REGISTRATION_MAX_ATTEMPTS) { attempt ->
+                for (baseUrl in REGISTRATION_URLS) {
+                    try {
+                        val request = Request.Builder()
+                            .url("$baseUrl/reg")
+                            .header("User-Agent", USER_AGENT)
+                            .header("CF-Client-Version", CF_CLIENT_VERSION)
+                            .header("Accept", "application/json")
+                            .post(bodyText.toRequestBody(jsonMediaType))
+                            .build()
 
-                    httpClient.newCall(request).execute().use { response ->
-                        val raw = response.body?.string().orEmpty()
-                        if (!response.isSuccessful) {
-                            throw IllegalStateException("WARP registration HTTP ${response.code}: ${raw.take(120)}")
-                        }
+                        val raw = executeCancellable(registrationClient, request)
                         return@runCatching parseRegistrationResponse(raw, privateKey, publicKey)
+                    } catch (t: Throwable) {
+                        lastError = t
                     }
-                } catch (t: Throwable) {
-                    lastError = t
+                }
+                if (attempt < REGISTRATION_MAX_ATTEMPTS - 1) {
+                    delay(REGISTRATION_RETRY_DELAY_MS * (attempt + 1))
                 }
             }
             throw (lastError ?: IllegalStateException("WARP registration failed"))
         }
     }
+
+    /**
+     * Executes an OkHttp call so coroutine cancellation actually aborts the
+     * in-flight HTTP request. A blocking `execute()` inside
+     * `withContext(Dispatchers.IO)` ignores cancellation, which is how a tap
+     * on Disconnect during a hung registration used to leave the call (and
+     * the "Registering..." state) running anyway.
+     */
+    private suspend fun executeCancellable(client: OkHttpClient, request: Request): String =
+        suspendCancellableCoroutine { cont ->
+            val call = client.newCall(request)
+            cont.invokeOnCancellation { runCatching { call.cancel() } }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    response.use {
+                        val raw = it.body?.string().orEmpty()
+                        if (!it.isSuccessful) {
+                            if (cont.isActive) {
+                                cont.resumeWithException(
+                                    IllegalStateException(
+                                        "WARP registration HTTP ${it.code}: ${raw.take(120)}"
+                                    )
+                                )
+                            }
+                        } else if (cont.isActive) {
+                            cont.resume(raw)
+                        }
+                    }
+                }
+            })
+        }
 
     /**
      * Applies a WARP+ license key to an already registered device account.
@@ -210,10 +276,15 @@ class WarpApiClient {
         val accountType = accountObj?.optString("account_type", "free") ?: "free"
         val license = accountObj?.optString("license", "")?.takeIf { it.isNotBlank() }
 
-        val config = root.getJSONObject("config")
+        val config = root.optJSONObject("config")
+            ?: throw IllegalStateException("WARP registration response has no config")
         val clientId = config.optString("client_id", "").takeIf { it.isNotBlank() }
 
-        val peers: JSONArray = config.getJSONArray("peers")
+        val peers: JSONArray = config.optJSONArray("peers")
+            ?: throw IllegalStateException("WARP registration response has no peers")
+        if (peers.length() == 0) {
+            throw IllegalStateException("WARP registration response has no peers")
+        }
         val peer = peers.getJSONObject(0)
         val peerPublicKey = peer.optString(
             "public_key",
@@ -225,8 +296,10 @@ class WarpApiClient {
             ?: endpointObj?.optString("v4")?.takeIf { it.isNotBlank() }
             ?: EndpointDefaults.DEFAULT_FALLBACK_ENDPOINT
 
-        val iface = config.getJSONObject("interface")
-        val addresses = iface.getJSONObject("addresses")
+        val iface = config.optJSONObject("interface")
+            ?: throw IllegalStateException("WARP registration response has no interface")
+        val addresses = iface.optJSONObject("addresses")
+            ?: throw IllegalStateException("WARP registration response has no addresses")
         val ipv4Raw = addresses.optString("v4", "172.16.0.2")
         val ipv6Raw = addresses.optString("v6", "2606:4700:110:8a36:df92:102a:9602:fa18")
 
@@ -313,5 +386,10 @@ class WarpApiClient {
         private const val TRACE_URL = "https://cloudflare.com/cdn-cgi/trace"
         private const val USER_AGENT = "okhttp/3.12.1"
         private const val CF_CLIENT_VERSION = "a-6.30-3596"
+        // Hard per-call timeout for a registration HTTP request, max attempts
+        // across all registration base URLs, and backoff between attempts.
+        private const val REGISTRATION_CALL_TIMEOUT_SECONDS = 15L
+        private const val REGISTRATION_MAX_ATTEMPTS = 3
+        private const val REGISTRATION_RETRY_DELAY_MS = 1000L
     }
 }
