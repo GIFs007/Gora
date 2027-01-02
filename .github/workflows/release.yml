@@ -33,6 +33,24 @@ jobs:
         run: |
           ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+      - name: Install Android NDK 29 and CMake 3.22.1
+        run: |
+          ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865" "cmake;3.22.1" --sdk_root="$ANDROID_HOME"
+      - name: Install Rust 1.97.1 and cargo-ndk
+        run: |
+          rustup toolchain install 1.97.1 --profile minimal
+          rustup default 1.97.1
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          cargo install cargo-ndk
+          cargo ndk --version
+          rustc --version
+      - name: Build MASQUE engine (libgora_masque.so per ABI)
+        env:
+          GORA_MASQUE_STRICT: "1"
+        run: |
+          bash scripts/build-masque-android.sh
+          ls -lh app/src/main/jniLibs/arm64-v8a/libgora_masque.so app/src/main/jniLibs/armeabi-v7a/libgora_masque.so app/src/main/jniLibs/x86_64/libgora_masque.so
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
       - name: Create debug keystore
