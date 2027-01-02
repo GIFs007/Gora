@@ -110,6 +110,7 @@ libbox-android = { group = "net.clever-vpn", name = "libbox-android", version.re
 ump = { group = "com.google.android.ump", name = "user-messaging-platform", version.ref = "ump" }
 androidx-browser = { group = "androidx.browser", name = "browser", version.ref = "browser" }
 bouncycastle = { group = "org.bouncycastle", name = "bcprov-jdk18on", version.ref = "bouncycastle" }
+bouncycastle-pkix = { group = "org.bouncycastle", name = "bcpkix-jdk18on", version.ref = "bouncycastle" }
 
 
 [plugins]

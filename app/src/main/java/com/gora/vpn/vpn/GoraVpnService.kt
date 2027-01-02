@@ -348,7 +348,7 @@ class GoraVpnService : VpnService() {
             // the Rust engine first. On ANY failure, fall back to WireGuard
             // below — a MASQUE failure must never fail the whole connect.
             if (settings.tunnelEngine == TunnelEngine.MASQUE && settings.tunEnabled) {
-                if (startMasqueTunnel(account, settings, chosenEndpoint)) {
+                if (startMasqueTunnel(repo, account, settings, chosenEndpoint)) {
                     val now = System.currentTimeMillis()
                     connectedAtMs = now
                     reconnectAttempt = 0
@@ -499,6 +499,7 @@ class GoraVpnService : VpnService() {
      * fresh from the stored key on every start).
      */
     private suspend fun startMasqueTunnel(
+        repo: com.gora.vpn.data.repository.GoraRepository,
         account: WarpAccount,
         settings: AppSettings,
         endpoint: String,
