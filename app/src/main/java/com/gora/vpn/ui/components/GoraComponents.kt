@@ -1,7 +1,12 @@
 package com.gora.vpn.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,9 +18,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -33,24 +40,34 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.gora.vpn.data.model.AccentColor
+import com.gora.vpn.ui.theme.GoraAccentBlue
+import com.gora.vpn.ui.theme.GoraAccentGreen
+import com.gora.vpn.ui.theme.GoraAccentOrange
+import com.gora.vpn.ui.theme.GoraAccentPink
+import com.gora.vpn.ui.theme.GoraAccentTeal
+import com.gora.vpn.ui.theme.GoraAccentViolet
 import com.gora.vpn.ui.theme.GoraSpacing
 import com.gora.vpn.ui.theme.LocalGoraColors
 
 /**
- * Muse-style shared components — every screen is built from these.
+ * Design-update shared components — every screen is built from these.
  *
- * One quiet surface, one hairline border, one teal accent, generous
- * spacing, soft 20dp cards, small uppercase section headers, and tinted
- * icon tiles instead of bare icons. No screen invents its own card,
- * header, row, or top bar anymore; the local helpers in the screens
- * (SettingsCard, RulesCard, SectionLabel, …) delegate to these.
+ * The new visual language: tonal surfaces instead of hairline borders,
+ * big soft 24dp cards, large tinted icon tiles, bold section headers
+ * with an accent dot, and roomy 20dp gutters. No screen invents its
+ * own card, header, row, or top bar anymore; the local helpers in the
+ * screens (SettingsCard, RulesCard, SectionLabel, …) delegate to these.
+ *
+ * Nothing here says the word the user forbade in the UI — the new
+ * look is presented in Settings only as "Design update".
  */
 
-/** The one card every screen uses: 20dp corners, hairline border, surface color. */
+/** The one card every screen uses: tonal surface, 24dp corners, soft lift. */
 @Composable
 fun GoraCard(
     modifier: Modifier = Modifier,
@@ -60,38 +77,43 @@ fun GoraCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val goraColors = LocalGoraColors.current
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
             .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier),
         shape = MaterialTheme.shapes.large,
-        color = if (selected) colors.primaryContainer.copy(alpha = 0.45f) else colors.surface,
-        border = BorderStroke(
-            width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) colors.primary else goraColors.cardBorder
-        )
+        color = if (selected) colors.primaryContainer else colors.surfaceContainerHigh,
+        border = if (selected) BorderStroke(1.5.dp, colors.primary) else null,
+        shadowElevation = if (selected) 0.dp else 2.dp
     ) {
         Column { content() }
     }
 }
 
-/** Small uppercase eyebrow header above a card group. */
+/** Bold section header with an accent dot — replaces the old uppercase eyebrow. */
 @Composable
 fun GoraSectionHeader(
     text: String,
     modifier: Modifier = Modifier
 ) {
-    Text(
-        text = text.uppercase(),
-        style = MaterialTheme.typography.labelSmall.copy(
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 0.8.sp
-        ),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(start = 4.dp, bottom = 8.dp)
-    )
+    Row(
+        modifier = modifier.padding(start = 4.dp, bottom = 10.dp, top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onBackground
+        )
+    }
 }
 
 /** Large screen title, with an optional muted subtitle line. */
@@ -104,21 +126,21 @@ fun GoraScreenTitle(
     Column(modifier = modifier) {
         Text(
             text = title,
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+            style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onBackground
         )
         if (subtitle != null) {
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
 }
 
-/** The one top bar every subpage uses: back button + semibold title, no elevation. */
+/** The one top bar every subpage uses: tonal back button + bold title. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GoraTopBar(
@@ -132,15 +154,24 @@ fun GoraTopBar(
         title = {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
             )
         },
         navigationIcon = {
             IconButton(onClick = onBack, modifier = Modifier.testTag(backTestTag)) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Back"
-                )
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(
@@ -149,15 +180,15 @@ fun GoraTopBar(
     )
 }
 
-/** Tinted rounded tile behind a row icon — the Muse-style list-row mark. */
+/** Large tinted tile behind a row icon — the list-row mark. */
 @Composable
 fun GoraIconTile(
     icon: ImageVector,
     tint: Color,
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
-    size: Dp = 36.dp,
-    iconSize: Dp = 18.dp
+    size: Dp = 44.dp,
+    iconSize: Dp = 22.dp
 ) {
     Box(
         modifier = modifier
@@ -216,10 +247,11 @@ fun GoraListRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.titleMedium,
                 color = colors.onSurface
             )
             if (subtitle != null) {
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
@@ -282,4 +314,84 @@ fun GoraActionRow(
             )
         }
     )
+}
+
+/**
+ * Entrance animation for a whole screen: fades in and rises 16dp on
+ * first composition. Wrap each screen's root content with it so every
+ * navigation feels alive.
+ */
+@Composable
+fun GoraScreenEnter(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    AnimatedVisibility(
+        visible = true,
+        enter = fadeIn(animationSpec = tween(280)) +
+            slideInVertically(
+                animationSpec = tween(280),
+                initialOffsetY = { it / 12 }
+            ),
+        modifier = modifier
+    ) {
+        content()
+    }
+}
+
+/** Swatch color for an accent option (the vivid dark-theme primary). */
+fun accentSwatchColor(accent: AccentColor): Color = when (accent) {
+    AccentColor.TEAL -> GoraAccentTeal.primaryDark
+    AccentColor.BLUE -> GoraAccentBlue.primaryDark
+    AccentColor.VIOLET -> GoraAccentViolet.primaryDark
+    AccentColor.ORANGE -> GoraAccentOrange.primaryDark
+    AccentColor.GREEN -> GoraAccentGreen.primaryDark
+    AccentColor.PINK -> GoraAccentPink.primaryDark
+}
+
+/**
+ * Accent color picker for the "Design update" section in Settings:
+ * a row of six color swatches; the selected one grows a ring and a
+ * check mark. Tapping a swatch re-themes the whole app instantly.
+ */
+@Composable
+fun AccentPicker(
+    selected: AccentColor,
+    onSelect: (AccentColor) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = GoraSpacing.cardPadding, vertical = 14.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)
+    ) {
+        AccentColor.entries.forEach { accent ->
+            val isSelected = accent == selected
+            val swatch = accentSwatchColor(accent)
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(swatch)
+                    .border(
+                        width = if (isSelected) 3.dp else 0.dp,
+                        color = if (isSelected) MaterialTheme.colorScheme.onBackground else Color.Transparent,
+                        shape = CircleShape
+                    )
+                    .clickable { onSelect(accent) }
+                    .testTag("accent_${accent.id}"),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isSelected) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = stringResource(accent.labelRes),
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+        }
+    }
 }
