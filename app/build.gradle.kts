@@ -227,6 +227,7 @@ dependencies {
   implementation(libs.ump)
   implementation(libs.androidx.browser)
   implementation(libs.bouncycastle)
+  implementation(libs.bouncycastle.pkix)
   // Play Billing disabled per MY-APP-SPEC.md v1.1 (uses external checkout + offline Ed25519 license codes)
   // implementation(libs.billing.ktx)
   coreLibraryDesugaring(libs.desugar.jdk.libs)
