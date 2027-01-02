@@ -49,6 +49,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -284,19 +285,45 @@ class GoraVpnService : VpnService() {
                 return
             }
 
-            // 2. Register or load WARP account (on-device Curve25519 keys, zero personal data)
-            val existing = repo.preferences.getWarpAccount()
-            if (existing == null) {
+            // 2. Register or load WARP account (on-device Curve25519 keys, zero personal data).
+            // Bounded by REGISTRATION_TOTAL_TIMEOUT_MS: a registration that
+            // never answers must surface as an Error, never hang on
+            // "Registering..." forever.
+            if (repo.preferences.getWarpAccount() == null) {
                 updateStateAndNotify(VpnConnectionState.Registering)
                 VpnStateHub.logEvent("Registering anonymous WARP device…")
             }
-            val account = repo.getOrRegisterWarpAccount().getOrElse { err ->
-                VpnStateHub.logEvent("WARP registration failed: ${err.message}")
-                updateStateAndNotify(VpnConnectionState.Error(getString(R.string.error_registration_failed)))
-                stopForegroundSafely()
-                stopSelf()
-                return
+            val accountResult = withTimeoutOrNull(REGISTRATION_TOTAL_TIMEOUT_MS) {
+                repo.getOrRegisterWarpAccount()
             }
+            val account = when {
+                accountResult == null -> {
+                    VpnStateHub.logEvent(
+                        "WARP registration timed out after ${REGISTRATION_TOTAL_TIMEOUT_MS / 1000}s"
+                    )
+                    updateStateAndNotify(
+                        VpnConnectionState.Error(getString(R.string.error_registration_timeout))
+                    )
+                    stopForegroundSafely()
+                    stopSelf()
+                    return
+                }
+                accountResult.isFailure -> {
+                    val err = accountResult.exceptionOrNull()
+                    VpnStateHub.logEvent("WARP registration failed: ${err?.message}")
+                    val message = err?.message?.take(120)?.takeIf { it.isNotBlank() }
+                        ?.let { getString(R.string.error_registration_failed_with_reason, it) }
+                        ?: getString(R.string.error_registration_failed)
+                    updateStateAndNotify(VpnConnectionState.Error(message))
+                    stopForegroundSafely()
+                    stopSelf()
+                    return
+                }
+                else -> accountResult.getOrThrow()
+            }
+            // A registration that finished after the user tapped Disconnect
+            // must not start a tunnel the user no longer wants.
+            if (userRequestedDisconnect) return
 
             // 3. Pick endpoint
             val chosenEndpoint = resolveEndpoint(overrideEndpoint, settings, repo)
@@ -784,6 +811,11 @@ class GoraVpnService : VpnService() {
         const val CHANNEL_ID = "gora_vpn_status"
         const val NOTIFICATION_ID = 1001
         const val MAX_FAILOVER_ENDPOINTS = 5
+        // Hard deadline for the whole WARP registration step (all retries
+        // included). Without this, a stalled registration left the UI on
+        // "Registering..." forever; now it always ends in Connected or a
+        // clear Error within 60 seconds.
+        const val REGISTRATION_TOTAL_TIMEOUT_MS = 60_000L
 
         const val ACTION_CONNECT = "com.gora.vpn.action.CONNECT"
         const val ACTION_DISCONNECT = "com.gora.vpn.action.DISCONNECT"
