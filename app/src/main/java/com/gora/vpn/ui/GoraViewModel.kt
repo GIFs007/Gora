@@ -25,6 +25,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.R
 import com.google.android.gms.ads.nativead.NativeAd
+import com.gora.vpn.data.model.AccentColor
 import com.gora.vpn.data.model.AppLanguage
 import com.gora.vpn.data.model.AppSettings
 import com.gora.vpn.data.model.AppThemeMode
@@ -656,6 +657,7 @@ class GoraViewModel(
     fun setAutoConnectOnBoot(enabled: Boolean) { viewModelScope.launch { prefs.setAutoConnectOnBoot(enabled) } }
     fun setAutoConnectUntrustedWifi(enabled: Boolean) { viewModelScope.launch { prefs.setAutoConnectUntrustedWifi(enabled) } }
     fun setThemeMode(mode: AppThemeMode) { viewModelScope.launch { prefs.setThemeMode(mode) } }
+    fun setAccentColor(accent: AccentColor) { viewModelScope.launch { prefs.setAccentColor(accent) } }
     fun setLanguage(language: AppLanguage) { viewModelScope.launch { prefs.setLanguage(language) } }
 
     fun loadInstalledAppsIfNeeded() {
