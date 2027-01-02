@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
+import android.net.IpPrefix
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.VpnService
@@ -732,6 +733,15 @@ class GoraVpnService : VpnService() {
                 addRoute("0.0.0.0", 0)
                 if (settings.ipv6Enabled) addRoute("::", 0)
                 addDnsServer("1.1.1.1")
+                // v1.0.24: exclude Gora itself from its own VPN — the
+                // WireGuard path already does this in
+                // GoraPlatformInterface.openTun. The Rust QUIC socket
+                // lives in this process: without this, the ONLY thing
+                // keeping its handshake packets out of this dead TUN is
+                // VpnService.protect(fd) via JNI, and on Wi-Fi 1/SIM
+                // the handshake is silent for the full 15s, i.e. the
+                // packets loop into the TUN and vanish.
+                runCatching { addDisallowedApplication(this@GoraVpnService.packageName) }
             }
             // v1.0.21: pass the already-resolved IPv4 relay address to
             // Rust instead of the hostname. The Rust side resolved
@@ -752,6 +762,16 @@ class GoraVpnService : VpnService() {
                     (if (settings.ipv6Enabled && tunV6.isNotBlank()) " + $tunV6/128" else "") +
                     " • relay $relayIp:443 (SNI $ENGAGE_HOST) • mtu=${settings.mtu}"
             )
+            // v1.0.24: keep the relay itself off the TUN at the routing
+            // level (API 33+), so the QUIC handshake cannot route into
+            // its own tunnel even if protect() is ineffective. The
+            // WireGuard path does the same via inet4RouteExcludeAddress
+            // in GoraPlatformInterface.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && relayIp != ENGAGE_HOST) {
+                runCatching {
+                    builder.excludeRoute(IpPrefix(InetAddress.getByName(relayIp), 32))
+                }
+            }
             val pfd = builder.establish()
                 ?: run { VpnStateHub.logEvent("MASQUE: TUN establish returned null"); return false }
             val tunFd = pfd.detachFd()
