@@ -465,9 +465,9 @@ private fun GoraRootApp(
                                 NavigationRailItem(
                                     selected = selected,
                                     colors = NavigationRailItemDefaults.colors(
-                                        indicatorColor = colors.primaryContainer,
-                                        selectedIconColor = colors.primary,
-                                        selectedTextColor = colors.primary
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary
                                     ),
                                     onClick = {
                                         currentTab = tab
