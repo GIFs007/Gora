@@ -102,6 +102,27 @@ class GoraVpnService : VpnService() {
     private var libboxInitialized = false
     private val failedEndpointsInSession = LinkedHashSet<String>()
 
+    /**
+     * v1.0.17: when the current connect session entered Connecting.
+     * 0 means no session is running. The total tunnel deadline runs
+     * from here — see [TUNNEL_TOTAL_TIMEOUT_MS].
+     */
+    @Volatile
+    private var connectStartedAtMs = 0L
+
+    /** v1.0.17: MASQUE auto-failover is tried at most once per connect session. */
+    @Volatile
+    private var masqueAutoFailoverTried = false
+
+    /**
+     * v1.0.17: an explicit user Connect tap asked for a fresh session.
+     * [connect] clears the persisted session before [executeConnect]
+     * runs; a START_STICKY redelivery leaves this false and instead
+     * restores the persisted failover state.
+     */
+    @Volatile
+    private var pendingSessionReset = false
+
     private val serverHandler = object : CommandServerHandler {
         override fun getSystemProxyStatus(): SystemProxyStatus = SystemProxyStatus().apply {
             available = false
@@ -169,8 +190,19 @@ class GoraVpnService : VpnService() {
         when (action) {
             ACTION_CONNECT -> {
                 userRequestedDisconnect = false
-                reconnectAttempt = 0
-                failedEndpointsInSession.clear()
+                // v1.0.17: a START_STICKY restart redelivers the last
+                // intent with a null intent (or START_FLAG_REDELIVERY) —
+                // that must NOT reset the failover state, or the failover
+                // cap resets and the app can cycle through endpoints
+                // forever. Only an explicit user Connect tap starts a
+                // fresh session.
+                val isStickyRedelivery = intent == null ||
+                    (flags and START_FLAG_REDELIVERY) != 0
+                if (isStickyRedelivery) {
+                    VpnStateHub.logEvent("Service restarted by system — keeping failover state")
+                } else {
+                    resetConnectSession()
+                }
                 startAsForeground(buildNotification(getString(R.string.notification_connecting_title), ""))
                 connect(intent?.getStringExtra(EXTRA_ENDPOINT))
             }
@@ -244,7 +276,64 @@ class GoraVpnService : VpnService() {
         verifyJob?.cancel()
 
         connectJob = serviceScope.launch {
+            if (pendingSessionReset) {
+                pendingSessionReset = false
+                runCatching {
+                    (applicationContext as GoraApplication)
+                        .container.repository.preferences.clearConnectSession()
+                }
+            } else {
+                // v1.0.17: START_STICKY redelivery after the process was
+                // killed — restore the persisted failover state so the
+                // failover cap and the tunnel deadline survive the restart
+                // instead of starting a fresh, unbounded cycle.
+                runCatching {
+                    val prefs = (applicationContext as GoraApplication)
+                        .container.repository.preferences
+                    failedEndpointsInSession.addAll(prefs.getFailedEndpointsSession())
+                    if (connectStartedAtMs == 0L) {
+                        connectStartedAtMs = prefs.getConnectStartedAtMs()
+                    }
+                    if (prefs.wasMasqueAutoFailoverTried()) {
+                        masqueAutoFailoverTried = true
+                    }
+                }
+            }
             executeConnect(overrideEndpoint)
+        }
+    }
+
+    /**
+     * v1.0.17: reset the connect session's failover state. Called only for
+     * an explicit user Connect tap (or a disconnect) — never on a
+     * START_STICKY redelivery. The persisted clear runs in [connect]
+     * before [executeConnect] starts.
+     */
+    private fun resetConnectSession() {
+        reconnectAttempt = 0
+        failedEndpointsInSession.clear()
+        connectStartedAtMs = 0L
+        masqueAutoFailoverTried = false
+        pendingSessionReset = true
+    }
+
+    /** v1.0.17: true once the current connect session has spent more than [TUNNEL_TOTAL_TIMEOUT_MS] in Connecting/failover. */
+    private fun tunnelDeadlineExceeded(): Boolean =
+        connectStartedAtMs != 0L &&
+            System.currentTimeMillis() - connectStartedAtMs > TUNNEL_TOTAL_TIMEOUT_MS
+
+    /** v1.0.17: persist the connect session's failover state (fire-and-forget). */
+    private fun persistConnectSession() {
+        serviceScope.launch {
+            runCatching {
+                val prefs = (applicationContext as GoraApplication)
+                    .container.repository.preferences
+                prefs.saveConnectSession(
+                    failedEndpoints = failedEndpointsInSession.toSet(),
+                    startedAtMs = connectStartedAtMs,
+                    masqueAutoFailoverTried = masqueAutoFailoverTried
+                )
+            }
         }
     }
 
@@ -258,6 +347,12 @@ class GoraVpnService : VpnService() {
             val repo = app.container.repository
             val settings = repo.preferences.getSettings()
             if (activeEndpoint.isNotBlank()) failedEndpointsInSession.add(activeEndpoint)
+            // v1.0.17: switching node is an explicit user action — it
+            // starts a fresh deadline and re-arms the one MASQUE attempt,
+            // but keeps the failed-endpoint set so dead nodes stay excluded.
+            connectStartedAtMs = 0L
+            masqueAutoFailoverTried = false
+            persistConnectSession()
             val next = repo.buildFallbackCandidates(
                 excludeAddresses = failedEndpointsInSession,
                 allowPremium = settings.isPremiumPoolUnlocked,
@@ -341,6 +436,25 @@ class GoraVpnService : VpnService() {
             val chosenEndpoint = resolveEndpoint(overrideEndpoint, settings, repo)
             activeEndpoint = chosenEndpoint
 
+            // v1.0.17: total tunnel deadline — a session that has been
+            // cycling for over TUNNEL_TOTAL_TIMEOUT_MS must end in a real
+            // Error, never loop forever. (A redelivered START_STICKY
+            // connect can arrive with a deadline inherited from the killed
+            // session; fail fast instead of burning more endpoints.)
+            if (tunnelDeadlineExceeded()) {
+                VpnStateHub.logEvent(
+                    "Tunnel deadline (${TUNNEL_TOTAL_TIMEOUT_MS / 1000}s) exceeded — stopping"
+                )
+                updateStateAndNotify(VpnConnectionState.Error(getString(R.string.error_verify_failed)))
+                stopForegroundSafely()
+                stopSelf()
+                return
+            }
+            if (connectStartedAtMs == 0L) {
+                connectStartedAtMs = System.currentTimeMillis()
+                persistConnectSession()
+            }
+
             updateStateAndNotify(VpnConnectionState.Connecting)
             VpnStateHub.setConnectivityCheck(ConnectivityCheckStatus.IDLE)
 
@@ -349,27 +463,14 @@ class GoraVpnService : VpnService() {
             // below — a MASQUE failure must never fail the whole connect.
             if (settings.tunnelEngine == TunnelEngine.MASQUE && settings.tunEnabled) {
                 if (startMasqueTunnel(repo, account, settings, chosenEndpoint)) {
-                    val now = System.currentTimeMillis()
-                    connectedAtMs = now
-                    reconnectAttempt = 0
-                    VpnStateHub.updateStats { current ->
-                        current.copy(
-                            connectedSinceMs = now,
-                            rxBytes = 0L,
-                            txBytes = 0L,
-                            rxRateBytesPerSec = 0L,
-                            txRateBytesPerSec = 0L,
-                            activeEndpoint = chosenEndpoint,
-                            tunActive = true,
-                            history = emptyList()
-                        )
-                    }
+                    markMasqueConnected(chosenEndpoint)
                     // The MASQUE path runs no local sing-box proxies, so the
                     // trace check must not use the proxy ports.
                     verifyConnectivityThroughTunnel(
                         chosenEndpoint,
                         settings.copy(socksProxyEnabled = false, httpProxyEnabled = false),
-                        repo
+                        repo,
+                        account
                     )
                     return
                 }
@@ -469,7 +570,7 @@ class GoraVpnService : VpnService() {
             // internet". verifyConnectivityThroughTunnel() promotes the state
             // to Connected on success, or to Error after every failover
             // endpoint has been tried.
-            verifyConnectivityThroughTunnel(chosenEndpoint, settings, repo)
+            verifyConnectivityThroughTunnel(chosenEndpoint, settings, repo, account)
 
         } catch (e: CancellationException) {
             throw e
@@ -574,6 +675,32 @@ class GoraVpnService : VpnService() {
         }
     }
 
+    /**
+     * v1.0.17: shared bookkeeping for a MASQUE tunnel that just came up —
+     * either MASQUE selected at step 3b or MASQUE auto-failover after
+     * WireGuard was exhausted. Extracted so both MASQUE entry points stay
+     * identical. (The connect-session deadline is deliberately NOT cleared
+     * here: the tunnel still has to verify, and a failed verification
+     * must stay inside the same deadline.)
+     */
+    private fun markMasqueConnected(endpoint: String) {
+        val now = System.currentTimeMillis()
+        connectedAtMs = now
+        reconnectAttempt = 0
+        VpnStateHub.updateStats { current ->
+            current.copy(
+                connectedSinceMs = now,
+                rxBytes = 0L,
+                txBytes = 0L,
+                rxRateBytesPerSec = 0L,
+                txRateBytesPerSec = 0L,
+                activeEndpoint = endpoint,
+                tunActive = true,
+                history = emptyList()
+            )
+        }
+    }
+
     /** Stop the MASQUE engine (if running) and close its TUN fd. */
     private fun stopMasqueEngine() {
         runCatching { MasqueEngine.stop() }
@@ -584,9 +711,14 @@ class GoraVpnService : VpnService() {
     private fun verifyConnectivityThroughTunnel(
         endpoint: String,
         settings: AppSettings,
-        repo: com.gora.vpn.data.repository.GoraRepository
+        repo: com.gora.vpn.data.repository.GoraRepository,
+        account: WarpAccount? = null
     ) {
-        verifyJob?.cancel()
+        // v1.0.17: cancel the previous verification job *after* launching
+        // the new one — MASQUE auto-failover below re-enters this function
+        // from inside the current verify job, and cancelling first would
+        // cancel the job doing the calling.
+        val previousVerifyJob = verifyJob
         verifyJob = serviceScope.launch {
             VpnStateHub.setConnectivityCheck(ConnectivityCheckStatus.CHECKING)
             // Give WireGuard handshake enough time to complete before probing
@@ -649,6 +781,12 @@ class GoraVpnService : VpnService() {
 
                 if (verified) {
                     failedEndpointsInSession.clear()
+                    // v1.0.17: a verified tunnel ends the connect session —
+                    // clear the deadline and the MASQUE one-shot flag so a
+                    // later handover starts fresh.
+                    connectStartedAtMs = 0L
+                    masqueAutoFailoverTried = false
+                    persistConnectSession()
                     repo.preferences.setLastWorkingEndpoint(endpoint)
                     VpnStateHub.setConnectivityCheck(ConnectivityCheckStatus.VERIFIED)
                     updateStateAndNotify(VpnConnectionState.Connected, endpoint)
@@ -662,9 +800,14 @@ class GoraVpnService : VpnService() {
 
             // Only auto-failover when AUTO endpoint mode is active and capped at MAX_FAILOVER_ENDPOINTS
             failedEndpointsInSession.add(endpoint)
+            persistConnectSession()
+            // v1.0.17: the total tunnel deadline also caps failover — a
+            // session that has been cycling for over
+            // TUNNEL_TOTAL_TIMEOUT_MS must end in a real Error.
             val canAutoFailover = !userRequestedDisconnect &&
                 settings.selectedEndpoint == AppSettings.AUTO_ENDPOINT &&
-                failedEndpointsInSession.size < MAX_FAILOVER_ENDPOINTS
+                failedEndpointsInSession.size < MAX_FAILOVER_ENDPOINTS &&
+                !tunnelDeadlineExceeded()
 
             if (canAutoFailover) {
                 val nextEndpoint = repo.buildFallbackCandidates(
@@ -677,6 +820,42 @@ class GoraVpnService : VpnService() {
                     restartTunnelForHandover(nextEndpoint)
                     return@launch
                 }
+            }
+
+            // v1.0.17: WireGuard failover is exhausted — try MASQUE once
+            // (QUIC/443 to engage.cloudflareclient.com) before giving up.
+            // On these networks the WireGuard handshake never completes
+            // while Usque's QUIC/443 path works, so a different transport
+            // is the fix, not another WireGuard endpoint. Only once per
+            // connect session, and only when the user did not already
+            // select MASQUE (then it was already tried at step 3b and
+            // failed). A MASQUE failure falls through to the Error below —
+            // it never fails the whole connect by itself.
+            if (!userRequestedDisconnect && account != null &&
+                settings.tunEnabled &&
+                settings.tunnelEngine != TunnelEngine.MASQUE &&
+                !masqueAutoFailoverTried
+            ) {
+                masqueAutoFailoverTried = true
+                persistConnectSession()
+                VpnStateHub.logEvent("WireGuard endpoints exhausted — trying MASQUE (QUIC/443) once")
+                stopLibboxCore()
+                delay(150)
+                if (!userRequestedDisconnect &&
+                    startMasqueTunnel(repo, account, settings, endpoint)
+                ) {
+                    markMasqueConnected(endpoint)
+                    // The MASQUE path runs no local sing-box proxies, so
+                    // the trace check must not use the proxy ports.
+                    verifyConnectivityThroughTunnel(
+                        endpoint,
+                        settings.copy(socksProxyEnabled = false, httpProxyEnabled = false),
+                        repo,
+                        account
+                    )
+                    return@launch
+                }
+                VpnStateHub.logEvent("MASQUE auto-failover failed — stopping tunnel")
             }
 
             // Every failover endpoint was tried and none carried traffic: report
@@ -693,6 +872,7 @@ class GoraVpnService : VpnService() {
                 stopSelf()
             }
         }
+        previousVerifyJob?.cancel()
     }
 
     private fun fetchTraceViaProxy(proxy: java.net.Proxy): Result<com.gora.vpn.data.model.TraceInfo> {
@@ -786,6 +966,20 @@ class GoraVpnService : VpnService() {
         reconnectJob?.cancel()
         verifyJob?.cancel()
         connectJob = serviceScope.launch {
+            // v1.0.17: never start another failover round once the total
+            // tunnel deadline has passed — end in a real Error instead.
+            // (A manual refresh while Connected is unaffected: the
+            // deadline is cleared when a tunnel verifies.)
+            if (tunnelDeadlineExceeded()) {
+                VpnStateHub.logEvent(
+                    "Tunnel deadline (${TUNNEL_TOTAL_TIMEOUT_MS / 1000}s) exceeded — stopping instead of another failover"
+                )
+                updateStateAndNotify(VpnConnectionState.Error(getString(R.string.error_verify_failed)))
+                stopLibboxCore()
+                stopForegroundSafely()
+                stopSelf()
+                return@launch
+            }
             reconnectAttempt += 1
             updateStateAndNotify(VpnConnectionState.Reconnecting(reconnectAttempt))
             stopLibboxCore()
@@ -802,7 +996,13 @@ class GoraVpnService : VpnService() {
         verifyJob?.cancel()
         connectJob?.cancel()
         reconnectJob?.cancel()
+        // v1.0.17: disconnect ends the connect session.
+        resetConnectSession()
         serviceScope.launch {
+            runCatching {
+                (applicationContext as GoraApplication)
+                    .container.repository.preferences.clearConnectSession()
+            }
             updateStateAndNotify(VpnConnectionState.Disconnecting)
             stopLibboxCore()
             connectedAtMs = 0L
@@ -957,6 +1157,12 @@ class GoraVpnService : VpnService() {
         // "Registering..." forever; now it always ends in Connected or a
         // clear Error within 60 seconds.
         const val REGISTRATION_TOTAL_TIMEOUT_MS = 60_000L
+        // v1.0.17: hard deadline for a whole connect session, counted from
+        // the first Connecting state (registration excluded — it has its
+        // own 60s cap). Without this, a START_STICKY restart that resets
+        // the failover cap could cycle through endpoints forever; now a
+        // session always ends in Connected or a real Error within ~2 min.
+        const val TUNNEL_TOTAL_TIMEOUT_MS = 120_000L
 
         const val ACTION_CONNECT = "com.gora.vpn.action.CONNECT"
         const val ACTION_DISCONNECT = "com.gora.vpn.action.DISCONNECT"

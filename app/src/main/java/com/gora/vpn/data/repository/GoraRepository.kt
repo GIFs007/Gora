@@ -83,29 +83,44 @@ class GoraRepository(
         // the total wait bounded so the UI never sits on "Registering..."
         // forever. (The old code repeated the whole registration twice here
         // on top of the client's own URL loop, with no overall deadline.)
-        val registered = warpApi.registerDevice()
-        registered.onSuccess { preferences.saveWarpAccount(it) }
-        return registered
+        return saveRegisteredAccountOrFail(warpApi.registerDevice())
     }
 
-    private fun missingAccountFields(account: WarpAccount): List<String> = buildList {
-        if (account.deviceId.isBlank()) add("device id")
-        if (account.token.isBlank()) add("token")
-        if (account.privateKey.isBlank()) add("private key")
-        if (account.publicKey.isBlank()) add("public key")
-        if (account.peerPublicKey.isBlank()) add("peer public key")
-        if (account.defaultEndpoint.isBlank()) add("endpoint")
-        if (account.ipv4.isBlank()) add("IPv4 address")
-        if (account.ipv6.isBlank()) add("IPv6 address")
-        if (account.clientIdBase64.isNullOrBlank()) add("client_id")
+    /**
+     * Saves a freshly registered account only if it can actually carry
+     * traffic (v1.0.17). A registration that answers with a missing or
+     * unusable `client_id` used to be saved as-is, and the tunnel then
+     * failed on every endpoint with no visible cause. Such an account is
+     * discarded instead — [WarpApiClient.registerDevice] already tries the
+     * next registration URL when one answers incompletely, so this is the
+     * backstop for a response that slips through.
+     */
+    private suspend fun saveRegisteredAccountOrFail(
+        result: Result<WarpAccount>
+    ): Result<WarpAccount> {
+        val account = result.getOrNull() ?: return result
+        if (account.isValidForTunnel()) {
+            preferences.saveWarpAccount(account)
+            return result
+        }
+        val problems = account.invalidReasons().joinToString()
+        VpnStateHub.logEvent(
+            "Registered WARP account incomplete (missing: $problems) — discarding, not saving"
+        )
+        return Result.failure(
+            IllegalStateException(
+                "WARP registration returned an incomplete account (missing: $problems)"
+            )
+        )
     }
+
+    private fun missingAccountFields(account: WarpAccount): List<String> =
+        account.missingFields()
 
     suspend fun rotateKeysAndReregister(): Result<WarpAccount> {
         preferences.clearWarpAccount()
         masqueIdentityManager.clearIdentity()
-        val registered = warpApi.registerDevice()
-        registered.onSuccess { preferences.saveWarpAccount(it) }
-        return registered
+        return saveRegisteredAccountOrFail(warpApi.registerDevice())
     }
 
     suspend fun applyWarpPlusLicense(licenseKey: String): Result<WarpAccount> {

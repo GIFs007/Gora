@@ -121,10 +121,21 @@ class WarpApiClient {
             repeat(REGISTRATION_MAX_ATTEMPTS) { attempt ->
                 for (baseUrl in REGISTRATION_URLS) {
                     try {
+                        // v1.0.17: send the CF-Client-Version that matches
+                        // the API version being called. v0a4471 pairs with
+                        // a-6.35-4471 (Usque's confirmed pairing); the other
+                        // versions keep a-6.30-3596. The fallback host used
+                        // to send a-6.30-3596 to v0a4471, which risks a
+                        // subtly poisoned account.
+                        val clientVersion = if (baseUrl.substringAfterLast("/") == "v0a4471") {
+                            MASQUE_CF_CLIENT_VERSION
+                        } else {
+                            CF_CLIENT_VERSION
+                        }
                         val request = Request.Builder()
                             .url("$baseUrl/reg")
                             .header("User-Agent", USER_AGENT)
-                            .header("CF-Client-Version", CF_CLIENT_VERSION)
+                            .header("CF-Client-Version", clientVersion)
                             .header("Accept", "application/json")
                             .post(bodyText.toRequestBody(jsonMediaType))
                             .build()
@@ -133,7 +144,20 @@ class WarpApiClient {
                             newRegistrationClient(http1Only = attempt > 0),
                             request
                         )
-                        return@runCatching parseRegistrationResponse(raw, privateKey, publicKey)
+                        val account = parseRegistrationResponse(raw, privateKey, publicKey)
+                        if (account.isValidForTunnel()) {
+                            return@runCatching account
+                        }
+                        // v1.0.17: never hand the caller a poisoned account.
+                        // A response missing client_id (or with a client_id
+                        // that does not decode to 3 usable reserved bytes)
+                        // makes Cloudflare silently drop WireGuard packets,
+                        // so discard it and try the next registration URL
+                        // instead of saving it.
+                        failures.add(
+                            "$baseUrl: registration response incomplete " +
+                                "(missing: ${account.invalidReasons().joinToString()})"
+                        )
                     } catch (t: Throwable) {
                         failures.add("$baseUrl: ${describeFailure(t)}")
                     }

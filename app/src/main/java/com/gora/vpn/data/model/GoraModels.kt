@@ -231,6 +231,51 @@ data class WarpAccount(
             }
         }.getOrDefault(listOf(0, 0, 0))
     }
+
+    /**
+     * True only when `client_id` decodes to at least 3 bytes that are not
+     * all zero — i.e. the `reserved` bytes the WireGuard header actually
+     * needs. A missing, blank, undecodable, or too-short `client_id` makes
+     * [reservedBytes] silently return [0, 0, 0], which Cloudflare answers
+     * by silently dropping packets ("connected, no internet"). A genuinely
+     * all-zero `client_id` is rejected too: it is ~1-in-16M by chance, and
+     * re-registering is cheap.
+     */
+    fun hasValidReservedBytes(): Boolean {
+        val raw = clientIdBase64?.takeIf { it.isNotBlank() } ?: return false
+        return runCatching {
+            val decoded = android.util.Base64.decode(raw, android.util.Base64.DEFAULT)
+            decoded.size >= 3 && decoded.take(3).any { it != 0.toByte() }
+        }.getOrDefault(false)
+    }
+
+    /** Fields a freshly registered account must have for the tunnel to carry traffic. */
+    fun missingFields(): List<String> = buildList {
+        if (deviceId.isBlank()) add("device id")
+        if (token.isBlank()) add("token")
+        if (privateKey.isBlank()) add("private key")
+        if (publicKey.isBlank()) add("public key")
+        if (peerPublicKey.isBlank()) add("peer public key")
+        if (defaultEndpoint.isBlank()) add("endpoint")
+        if (ipv4.isBlank()) add("IPv4 address")
+        if (ipv6.isBlank()) add("IPv6 address")
+        if (clientIdBase64.isNullOrBlank()) add("client_id")
+    }
+
+    /**
+     * True only when the account has every field the tunnel needs,
+     * including 3 usable `reserved` bytes. Check this before saving a
+     * freshly registered account — never persist a poisoned one.
+     */
+    fun isValidForTunnel(): Boolean = missingFields().isEmpty() && hasValidReservedBytes()
+
+    /** Human-readable list of what makes this account unusable for the tunnel. */
+    fun invalidReasons(): List<String> = buildList {
+        addAll(missingFields())
+        if (clientIdBase64?.isNotBlank() == true && !hasValidReservedBytes()) {
+            add("client_id (reserved bytes)")
+        }
+    }
 }
 
 @JsonClass(generateAdapter = true)
