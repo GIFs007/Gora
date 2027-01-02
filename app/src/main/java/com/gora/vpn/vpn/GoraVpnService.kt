@@ -26,6 +26,7 @@ import com.gora.vpn.data.model.TunStack
 import com.gora.vpn.data.model.TunnelEngine
 import com.gora.vpn.data.model.VpnConnectionState
 import com.gora.vpn.data.model.WarpAccount
+import com.gora.vpn.data.network.MasqueIdentityManager
 import org.json.JSONObject
 import com.gora.vpn.service.GoraTileService
 import io.nekohasekai.libbox.CommandClient
@@ -487,14 +488,17 @@ class GoraVpnService : VpnService() {
 
     /**
      * Try the experimental Rust MASQUE engine. Returns true only once the
-     * HTTP/3 CONNECT-IP request is accepted. Establishes the Android TUN
-     * here (the Rust side only pumps packets on the fd it is given) and
-     * passes the WARP account through as the profile JSON. The MASQUE
-     * client-certificate identity is intentionally absent until step 3
-     * enrolls it — until then the engine returns ERROR_NO_IDENTITY and the
-     * caller falls back to WireGuard.
+     * HTTP/3 CONNECT-IP request is accepted. First ensures a MASQUE
+     * identity is enrolled for this WARP account (step 3 — P-256 keypair
+     * + Cloudflare enrollment, with a clear "Enrolling MASQUE identity…"
+     * log line; enrollment failure falls back to WireGuard), then
+     * establishes the Android TUN here (the Rust side only pumps packets
+     * on the fd it is given) and passes the WARP account plus the identity
+     * through as the profile JSON. The MASQUE connection authenticates
+     * with the P-256 client certificate (`masque_identity`, regenerated
+     * fresh from the stored key on every start).
      */
-    private fun startMasqueTunnel(
+    private suspend fun startMasqueTunnel(
         account: WarpAccount,
         settings: AppSettings,
         endpoint: String,
@@ -507,6 +511,20 @@ class GoraVpnService : VpnService() {
             VpnStateHub.logEvent("MASQUE engine not ready")
             return false
         }
+        // Step 3: enroll the MASQUE identity first (reuses the stored
+        // one when it already belongs to this WARP device id). Enrollment
+        // talks to api.cloudflareclient.com, so it inherits the same
+        // network-reset risk as registration — on failure we log the
+        // reason and fall back to WireGuard instead of failing connect.
+        VpnStateHub.logEvent("Enrolling MASQUE identity…")
+        val identityResult = repo.ensureMasqueIdentity(account)
+        val identity = identityResult.getOrElse {
+            VpnStateHub.logEvent(
+                "MASQUE identity enrollment failed: ${it.message?.take(120)} — falling back to WireGuard"
+            )
+            return false
+        }
+        VpnStateHub.logEvent("MASQUE identity ready for device ${account.deviceId.take(8)}…")
         return try {
             val builder = Builder().apply {
                 setSession("Gora MASQUE")
@@ -526,9 +544,16 @@ class GoraVpnService : VpnService() {
                 put("port", 443)
                 put("mtu", settings.mtu)
                 put("device_id", account.deviceId)
-                // masque_identity is absent until step 3 enrolls the P-256
-                // client certificate; the engine then returns
-                // ERROR_NO_IDENTITY and we fall back to WireGuard.
+                // masque_identity (step 3): the client certificate is
+                // generated fresh from the stored P-256 key on every start
+                // (self-signed, 1-day validity, like Usque); the endpoint
+                // pin is the enrolled MASQUE endpoint public key, carried
+                // for future peer-pin verification (not enforced yet).
+                put("masque_identity", JSONObject().apply {
+                    put("cert_pem", MasqueIdentityManager.buildClientCertificatePem(identity))
+                    put("key_pem", identity.privateKeyPkcs8Pem)
+                    put("endpoint_pin_spki_pem", identity.endpointPinSpkiPem)
+                })
             }.toString()
             val warpSecret = account.token.toByteArray(Charsets.UTF_8)
             val code = MasqueEngine.startWithService(tunFd, profileJson, warpSecret, this)
