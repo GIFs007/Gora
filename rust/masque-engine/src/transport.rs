@@ -25,9 +25,11 @@
 
 use crate::profile::MasqueProfile;
 use crate::tun::{self, TunDevice};
+use boring::hash::{MessageDigest, hash};
 use boring::pkey::PKey;
 use boring::ssl::{SslContextBuilder, SslMethod, SslVerifyMode};
 use boring::x509::X509;
+use boring::x509::store::X509StoreContextRef;
 use quiche::h3::{self, Header};
 use std::collections::VecDeque;
 use std::io::ErrorKind;
@@ -565,6 +567,18 @@ fn connect_headers() -> Vec<Header> {
 
 /// Build the QUIC config with the mTLS client identity. TLS verification
 /// is never disabled.
+/// SHA-256 of the DER-encoded SubjectPublicKeyInfo of a PEM public key.
+/// Used to compare the peer certificate against the enrolled endpoint pin.
+fn spki_sha256(pem: &str) -> Result<[u8; 32], String> {
+    let key = PKey::public_key_from_pem(pem.as_bytes()).map_err(|e| e.to_string())?;
+    let der = key.public_key_to_der().map_err(|e| e.to_string())?;
+    let digest = hash(MessageDigest::sha256(), &der).map_err(|e| e.to_string())?;
+    let bytes: &[u8] = digest.as_ref();
+    bytes
+        .try_into()
+        .map_err(|_| "SHA-256 digest has the wrong length".to_string())
+}
+
 fn build_quic_config(
     identity: &crate::profile::MasqueIdentity,
 ) -> Result<quiche::Config, EngineError> {
@@ -587,6 +601,40 @@ fn build_quic_config(
     tls.check_private_key().map_err(|e| {
         EngineError::new(ERROR_NO_IDENTITY, format!("MASQUE client key does not match certificate: {e}"))
     })?;
+    // Step 4: enforce the enrolled endpoint pin (step 3, profile
+    // `endpoint_pin_spki_pem` = PEM P-256 public key of the MASQUE
+    // endpoint, from `config.peers[0].public_key`). When a pin is
+    // present, the peer certificate is accepted only if its public key
+    // (SPKI DER) has the same SHA-256 as the pinned key — this is the
+    // same pin contract Usque's `configure_client_identity_and_pin`
+    // enforces. The chain check still runs first (`preverify_ok`); a
+    // pin mismatch fails the handshake (ERROR_HANDSHAKE) instead of
+    // connecting to a relay that is not the enrolled one. When no pin
+    // is present (identity enrolled by an older build), verification
+    // falls back to the certificate chain only.
+    if let Some(pin_pem) = identity.endpoint_pin_spki_pem.as_deref() {
+        let pin_hash = spki_sha256(pin_pem).map_err(|e| {
+            EngineError::new(ERROR_NO_IDENTITY, format!("MASQUE endpoint pin is not valid PEM: {e}"))
+        })?;
+        tls.set_verify_callback(SslVerifyMode::PEER, move |preverify_ok, ctx| {
+            if !preverify_ok {
+                return false;
+            }
+            let Some(cert) = ctx.current_cert() else {
+                return false;
+            };
+            let Ok(peer_key) = cert.public_key() else {
+                return false;
+            };
+            let Ok(peer_der) = peer_key.public_key_to_der() else {
+                return false;
+            };
+            let Ok(peer_hash) = hash(MessageDigest::sha256(), &peer_der) else {
+                return false;
+            };
+            peer_hash.as_ref() == pin_hash
+        });
+    }
     let mut config = quiche::Config::with_boring_ssl_ctx_builder(quiche::PROTOCOL_VERSION, tls)
         .map_err(|e| EngineError::new(ERROR_HANDSHAKE, format!("QUIC config failed: {e:?}")))?;
     config

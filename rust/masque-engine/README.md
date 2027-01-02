@@ -1,13 +1,16 @@
 # Gora MASQUE engine (experimental)
 
-Step 3 of adding a Rust MASQUE engine to Gora (Android only).
-**Status: transport + identity enrollment implemented, NOT yet proven.**
-The Rust side implements a real QUIC + HTTP/3 CONNECT-IP transport
-(`src/transport.rs`, `src/tun.rs`, `src/profile.rs`), the Kotlin side
-wires it into the connect flow (`GoraVpnService.startMasqueTunnel`, with
-WireGuard fallback), and step 3 enrolls the MASQUE identity the
-transport authenticates with (`MasqueIdentityManager` +
-`WarpApiClient.enrollMasqueIdentity`, profile `masque_identity`).
+Step 4 of adding a Rust MASQUE engine to Gora (Android only).
+**Status: transport + identity enrollment + build wiring implemented,
+NOT yet proven.** The Rust side implements a real QUIC + HTTP/3
+CONNECT-IP transport (`src/transport.rs`, `src/tun.rs`, `src/profile.rs`),
+the Kotlin side wires it into the connect flow
+(`GoraVpnService.startMasqueTunnel`, with WireGuard fallback), step 3
+enrolls the MASQUE identity the transport authenticates with
+(`MasqueIdentityManager` + `WarpApiClient.enrollMasqueIdentity`,
+profile `masque_identity`), and step 4 wires the Rust build into
+Gradle (`buildMasqueEngine` task, `scripts/build-masque-android.sh`,
+`rust-toolchain.toml`).
 **It has never been compiled or run** — there is no build environment
 in this workspace — so MASQUE is still unproven on a real device.
 WireGuard via sing-box (`libbox`) is still the default and only working
@@ -111,22 +114,59 @@ NDK, wired into Gradle (see "Build wiring" below).
   building, and guessing it into the release workflow could break the
   working v1.0.x builds. See below.
 
-## Build wiring (TODO — do this first in step 3, before identity work)
+## Build wiring (step 4 — implemented, unproven)
 
-1. Install Rust 1.97.1 + `cargo-ndk` in CI and locally; pin Android NDK
-   29.0.14206865 (Usque's version) — the release workflow currently
-   installs SDK 36 only and must gain an NDK step. The workflow file
-   cannot be written by the GitHub integration (403 on workflow files),
-   so edit `.github/workflows/release.yml` in the web UI.
-2. Run `cargo check` for the crate on the host first (catches API drift
-   in `quiche 0.30` / `boring 4` cheaply), then:
-   `cargo ndk -t aarch64-linux-android -t armv7-linux-androideabi -t x86_64-linux-android -o app/src/main/jniLibs build --release`
-   producing `libgora_masque.so` per ABI. Commit a `Cargo.lock` for the
-   crate so the `quiche`/`boring` versions are pinned.
-3. Add a CI job that builds the `.so` and runs the Android build with
-   it present; keep the release workflow green when the `.so` is absent
-   (MASQUE falls back to WireGuard, but `System.loadLibrary` must not
-   crash the app — it is already guarded in `MasqueEngine.kt`).
+1. **Toolchain:** `rust-toolchain.toml` at the repo root pins Rust
+   1.97.1 (Usque's version) with the three Android targets
+   (`aarch64-linux-android`, `armv7-linux-androideabi`,
+   `x86_64-linux-android`). No `.cargo/config.toml` was needed:
+   cargo-ndk sets the NDK linkers itself, so no linker config is
+   guessed here.
+2. **Build script:** `scripts/build-masque-android.sh` resolves the
+   NDK (29.0.14206865, Usque's version) from `ANDROID_NDK_HOME` /
+   `ANDROID_NDK_ROOT` / `$ANDROID_HOME/ndk/<version>` /
+   `$ANDROID_SDK_ROOT/ndk/<version>`, then runs
+   `cargo ndk -t aarch64-linux-android -t armv7-linux-androideabi -t x86_64-linux-android --platform 24 -o app/src/main/jniLibs build --release`
+   (`--platform 24` matches the app's minSdk 24), producing
+   `libgora_masque.so` per ABI. If `cargo`, `cargo-ndk`, or the NDK
+   is missing it only warns and exits 0 (WireGuard-only APK);
+   `GORA_MASQUE_STRICT=1` makes a missing toolchain a hard error.
+   `GORA_MASQUE_ABIS` can limit the build to one ABI locally.
+3. **Gradle:** `app/build.gradle.kts` registers a `buildMasqueEngine`
+   (Exec) task that runs the script and hooks it into every
+   `merge*NativeLibs` task, and declares `src/main/jniLibs` as the
+   jniLibs source dir, so `./gradlew assembleRelease` builds the
+   `.so` first when the toolchain is present. Note: the task calls
+   `bash`, so a Windows-only local build would fail at this task —
+   use WSL or CI for Rust builds on Windows.
+4. **CI:** the workflow file cannot be written by the GitHub
+   integration (403 on workflow files), so the exact YAML is prepared
+   in `CI-WORKFLOW.md` — paste it into `.github/workflows/release.yml`
+   in the web UI, after `Install Android SDK 36` and before
+   `Grant execute permission for gradlew`. It installs NDK 29 +
+   CMake 3.22.1, Rust 1.97.1 + cargo-ndk, then runs the script with
+   `GORA_MASQUE_STRICT=1` and lists the three `.so` files.
+5. **Not done yet:** no `Cargo.lock` is committed for the crate —
+   commit the generated `rust/masque-engine/Cargo.lock` after the
+   first green build so quiche/boring versions are pinned. No
+   `cargo check` host gate in CI yet; run it locally first (it
+   catches `quiche 0.30` / `boring 4` API drift cheaply).
+
+## Step 4: endpoint pin enforcement (implemented)
+
+The step-3 leftover is done: `transport.rs` `build_quic_config`
+now enforces `endpoint_pin_spki_pem` when present. The peer
+certificate is accepted only if its public key (SPKI DER) has the
+same SHA-256 as the pinned enrolled key (`spki_sha256`, via
+BoringSSL `hash`/`MessageDigest::sha256`); the chain check still
+runs first, and a pin mismatch fails the handshake
+(`ERROR_HANDSHAKE`) instead of connecting to a relay that is not
+the enrolled one. When no pin is present (identity enrolled by an
+older build), verification falls back to the chain only. This code
+has never been compiled — the `boring` 4 verify-callback API
+(`set_verify_callback`, `X509StoreContextRef::current_cert`,
+`X509::public_key`, `PKey::public_key_to_der`) is the likeliest
+compile risk in this step; fix against the first build log.
 
 ## Step 3: MASQUE identity enrollment (implemented)
 
@@ -184,10 +224,9 @@ WireGuard on any enrollment failure.
   reset, enrollment fails and MASQUE can never start on that network;
   WireGuard fallback applies. (Usque registers + enrolls on the same
   host, so this is a property of the protocol, not a Gora bug.)
-- The endpoint pin is carried in the profile
-  (`endpoint_pin_spki_pem`) but the step-2 transport does NOT verify
-  the peer certificate against it yet — peer verification is chain
-  verification only. Enforcing the pin is a step-4 item.
+- The endpoint pin is now enforced by the step-4 transport (see
+  above) — but the pin code has never been compiled, so it is
+  unproven until the first build.
 - Never compiled or run: BouncyCastle cert building, the Keystore
   AES/GCM envelope, and the enrollment HTTP call are all unproven
   until the first real build + device test.
@@ -196,6 +235,12 @@ WireGuard on any enrollment failure.
 
 1. **Uncompiled code**: `quiche 0.30` / `boring 4` API drift and the
    BoringSSL CMake build on Android are the likeliest first failures.
+   New in step 4: the `boring` verify-callback API used for pin
+   enforcement, and the Gradle `buildMasqueEngine` task wiring, are
+   also unproven — the first CI run is expected to fail somewhere in
+   this area. The CI YAML in `CI-WORKFLOW.md` still has to be pasted
+   into `.github/workflows/release.yml` by hand before any of this
+   runs in CI.
 2. **Identity enrollment (step 3)** is implemented but unproven: the
    enrollment endpoint/fields were verified against Usque's code, but
    no real device has ever run the PATCH, and enrollment hits the same
