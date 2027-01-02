@@ -223,6 +223,9 @@
     <string name="error_registration_failed_with_reason">WARP registration failed: %1$s</string>
     <string name="registering_elapsed">Registering for %1$d s…</string>
     <string name="error_masque_not_ready">MASQUE engine is not ready yet — the native library is missing. Using WireGuard instead.</string>
+    <string name="masque_enrolling">Enrolling MASQUE identity…</string>
+    <string name="masque_enroll_failed">MASQUE identity enrollment failed. Using WireGuard instead.</string>
+    <string name="masque_no_identity">MASQUE needs an enrolled identity first. Using WireGuard instead.</string>
     <string name="error_masque_no_identity">MASQUE needs an enrolled identity first (step 3). Using WireGuard instead.</string>
     <string name="error_tunnel_failed">Tunnel error: %1$s</string>
     <string name="error_verify_failed">Connected, but no traffic passed. All endpoints were tried — check Wi-Fi or mobile data, then tap Connect again.</string>
