@@ -29,35 +29,36 @@ val JetBrainsMonoFontFamily = FontFamily(
 )
 
 /**
- * Design-update type scale: bigger, bolder, tighter. Display and
- * headline styles grow a step so the app reads as a new visual
- * language at first glance; body text grows one step too so cards
- * never feel cramped.
+ * Design-update type scale: one clean sans throughout. Every
+ * display, headline, title, body, and label style uses
+ * PlusJakartaSans; JetBrainsMono stays only for log/mono text.
+ * Display and headline styles stay big and bold with tight tracking
+ * so the app reads as a new visual language at first glance.
  */
 val GoraTypography = Typography(
     displaySmall = TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
+        fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 36.sp,
         lineHeight = 42.sp,
         letterSpacing = (-0.5).sp
     ),
     headlineMedium = TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
+        fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 28.sp,
         lineHeight = 34.sp,
         letterSpacing = (-0.5).sp
     ),
     headlineSmall = TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
+        fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 24.sp,
         lineHeight = 30.sp,
         letterSpacing = (-0.25).sp
     ),
     titleLarge = TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
+        fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
         lineHeight = 26.sp

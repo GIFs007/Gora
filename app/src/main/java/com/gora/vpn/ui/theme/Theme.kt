@@ -108,27 +108,28 @@ private fun lightColorSchemeFor(accent: GoraAccentColors) = lightColorScheme(
  * Design tokens — one scale for every screen.
  *
  * Spacing: roomy, consistent gutters (20dp screen edge, 20dp between
- * sections, 16dp inside cards). Radii: bold and soft (14dp small
- * controls, 18dp buttons/rows, 24dp cards, 32dp hero cards and
- * sheets). All screens and shared components read these tokens
- * instead of inventing values.
+ * sections, 20dp inside cards). Radii: bold and soft (16dp small
+ * controls, 20dp buttons/rows, 28dp cards, 40dp hero cards and
+ * sheets, full pill where the reference uses pill shapes). All screens
+ * and shared components read these tokens instead of inventing values.
  */
 object GoraSpacing {
     val screenHorizontal = 20.dp
     val screenVertical = 16.dp
     val sectionGap = 20.dp
-    val cardPadding = 16.dp
-    val rowPaddingVertical = 14.dp
+    val cardPadding = 20.dp
+    val rowPaddingVertical = 16.dp
     val iconGap = 12.dp
     val chipGap = 8.dp
     val dividerInset = 16.dp
 }
 
 object GoraRadii {
-    val small = 14.dp
-    val medium = 18.dp
-    val large = 24.dp
-    val extraLarge = 32.dp
+    val small = 16.dp
+    val medium = 20.dp
+    val large = 28.dp
+    val extraLarge = 40.dp
+    val pill = 100.dp
 }
 
 private val GoraShapes = Shapes(
@@ -152,11 +153,11 @@ fun GoraTheme(
 
     val accentColors = when (accent) {
         AccentColor.TEAL -> GoraAccentTeal
-        AccentColor.BLUE -> GoraAccentBlue
-        AccentColor.VIOLET -> GoraAccentViolet
-        AccentColor.ORANGE -> GoraAccentOrange
-        AccentColor.GREEN -> GoraAccentGreen
-        AccentColor.PINK -> GoraAccentPink
+        AccentColor.SLATE -> GoraAccentSlate
+        AccentColor.STONE -> GoraAccentStone
+        AccentColor.SAGE -> GoraAccentSage
+        AccentColor.GRAPHITE -> GoraAccentGraphite
+        AccentColor.PORCELAIN -> GoraAccentPorcelain
     }
     val colorScheme = if (isDark) darkColorSchemeFor(accentColors) else lightColorSchemeFor(accentColors)
     val extended = if (isDark) {

@@ -185,14 +185,18 @@ enum class AppThemeMode(val id: String, @StringRes val labelRes: Int) {
  * Accent color (Design update). TEAL is the original default. The
  * accent drives primary / primaryContainer across the whole theme
  * (see GoraTheme) and is persisted in DataStore like themeMode.
+ * The palette is muted: teal, slate blue-gray, warm stone gray,
+ * muted sage, dark graphite gray, and soft porcelain white.
+ * Stored ids are stable ("teal", "slate", …); an id saved by an
+ * older version that no longer exists falls back to TEAL.
  */
 enum class AccentColor(val id: String, @StringRes val labelRes: Int) {
     TEAL("teal", R.string.accent_teal),
-    BLUE("blue", R.string.accent_blue),
-    VIOLET("violet", R.string.accent_violet),
-    ORANGE("orange", R.string.accent_orange),
-    GREEN("green", R.string.accent_green),
-    PINK("pink", R.string.accent_pink);
+    SLATE("slate", R.string.accent_slate),
+    STONE("stone", R.string.accent_stone),
+    SAGE("sage", R.string.accent_sage),
+    GRAPHITE("graphite", R.string.accent_graphite),
+    PORCELAIN("porcelain", R.string.accent_porcelain);
 
     companion object {
         fun fromId(id: String?): AccentColor = entries.firstOrNull { it.id == id } ?: TEAL

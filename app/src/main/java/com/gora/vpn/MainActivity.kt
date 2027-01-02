@@ -53,10 +53,6 @@ import androidx.compose.material.icons.outlined.AltRoute
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.rounded.AltRoute
-import androidx.compose.material.icons.rounded.Dashboard
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -118,10 +114,12 @@ private enum class GoraTab(
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector
 ) {
-    HOME("home", "Home", Icons.Rounded.Dashboard, Icons.Outlined.Dashboard),
-    PROFILES("profiles", "Profiles", Icons.Rounded.Layers, Icons.Outlined.Layers),
-    PROXY("proxy", "Proxy", Icons.Rounded.AltRoute, Icons.Outlined.AltRoute),
-    SETTINGS("settings", "Settings", Icons.Rounded.Settings, Icons.Outlined.Settings)
+    // Simple outlined icons throughout: the selected tab is shown by
+    // its pill background and white icon, not by a filled icon.
+    HOME("home", "Home", Icons.Outlined.Dashboard, Icons.Outlined.Dashboard),
+    PROFILES("profiles", "Profiles", Icons.Outlined.Layers, Icons.Outlined.Layers),
+    PROXY("proxy", "Proxy", Icons.Outlined.AltRoute, Icons.Outlined.AltRoute),
+    SETTINGS("settings", "Settings", Icons.Outlined.Settings, Icons.Outlined.Settings)
 }
 
 private enum class GoraSubpage {
@@ -502,9 +500,9 @@ private fun GoraRootApp(
                                             NavigationRailItem(
                                                 selected = selected,
                                                 colors = NavigationRailItemDefaults.colors(
-                                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                                    selectedTextColor = MaterialTheme.colorScheme.primary
+                                                    indicatorColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                                    selectedIconColor = MaterialTheme.colorScheme.onSurface,
+                                                    selectedTextColor = MaterialTheme.colorScheme.onSurface
                                                 ),
                                                 onClick = {
                                                     currentTab = tab
@@ -670,9 +668,10 @@ private fun GoraRootApp(
 
 /**
  * Floating pill bottom navigation: a soft, elevated pill that hovers
- * above the content, with a springy sliding indicator pill behind the
- * selected tab. Visibly different from the old flat bar — the nav
- * itself is now a piece of the new design language.
+ * above the content, with a dark tonal pill behind the selected tab.
+ * The selected tab shows a white outlined icon and label; inactive
+ * tabs stay gray. The accent color is never used for the nav itself,
+ * so the bar reads the same under every accent choice.
  */
 @Composable
 private fun MinimalBottomNavBar(
@@ -706,7 +705,7 @@ private fun MinimalBottomNavBar(
                 GoraTab.entries.forEach { tab ->
                     val selected = currentTab == tab
                     val tint by animateColorAsState(
-                        targetValue = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+                        targetValue = if (selected) colors.onSurface else colors.onSurfaceVariant,
                         animationSpec = tween(250),
                         label = "navTint"
                     )
@@ -719,7 +718,7 @@ private fun MinimalBottomNavBar(
                         label = "navIconScale"
                     )
                     val pillColor by animateColorAsState(
-                        targetValue = if (selected) colors.primary else Color.Transparent,
+                        targetValue = if (selected) colors.surfaceContainerHighest else Color.Transparent,
                         animationSpec = tween(250),
                         label = "navPill"
                     )

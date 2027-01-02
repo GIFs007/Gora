@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,29 +44,30 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.gora.vpn.data.model.AccentColor
-import com.gora.vpn.ui.theme.GoraAccentBlue
-import com.gora.vpn.ui.theme.GoraAccentGreen
-import com.gora.vpn.ui.theme.GoraAccentOrange
-import com.gora.vpn.ui.theme.GoraAccentPink
+import com.gora.vpn.ui.theme.GoraAccentGraphite
+import com.gora.vpn.ui.theme.GoraAccentPorcelain
+import com.gora.vpn.ui.theme.GoraAccentSage
+import com.gora.vpn.ui.theme.GoraAccentSlate
+import com.gora.vpn.ui.theme.GoraAccentStone
 import com.gora.vpn.ui.theme.GoraAccentTeal
-import com.gora.vpn.ui.theme.GoraAccentViolet
 import com.gora.vpn.ui.theme.GoraSpacing
 import com.gora.vpn.ui.theme.LocalGoraColors
 
 /**
  * Design-update shared components — every screen is built from these.
  *
- * The new visual language: tonal surfaces instead of hairline borders,
- * big soft 24dp cards, large tinted icon tiles, bold section headers
- * with an accent dot, and roomy 20dp gutters. No screen invents its
- * own card, header, row, or top bar anymore; the local helpers in the
- * screens (SettingsCard, RulesCard, SectionLabel, …) delegate to these.
+ * The new visual language: dark tonal surfaces instead of hairline
+ * borders, big soft 28dp cards, large tinted icon tiles, bold section
+ * headers with an accent dot, pill-shaped selection, and roomy 20dp
+ * gutters. No screen invents its own card, header, row, or top bar
+ * anymore; the local helpers in the screens (SettingsCard, RulesCard,
+ * SectionLabel, …) delegate to these.
  *
- * Nothing here says the word the user forbade in the UI — the new
+ * Nothing here names the new look after anything else — the new
  * look is presented in Settings only as "Design update".
  */
 
-/** The one card every screen uses: tonal surface, 24dp corners, soft lift. */
+/** The one card every screen uses: tonal surface, 28dp corners, soft lift, no hairline border. */
 @Composable
 fun GoraCard(
     modifier: Modifier = Modifier,
@@ -84,7 +84,6 @@ fun GoraCard(
             .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier),
         shape = MaterialTheme.shapes.large,
         color = if (selected) colors.primaryContainer else colors.surfaceContainerHigh,
-        border = if (selected) BorderStroke(1.5.dp, colors.primary) else null,
         shadowElevation = if (selected) 0.dp else 2.dp
     ) {
         Column { content() }
@@ -98,16 +97,16 @@ fun GoraSectionHeader(
     modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = modifier.padding(start = 4.dp, bottom = 10.dp, top = 4.dp),
+        modifier = modifier.padding(start = 4.dp, bottom = 12.dp, top = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(8.dp)
+                .size(7.dp)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.primary)
         )
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(10.dp))
         Text(
             text = text,
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -193,7 +192,7 @@ fun GoraIconTile(
     Box(
         modifier = modifier
             .size(size)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(MaterialTheme.shapes.large)
             .background(containerColor),
         contentAlignment = Alignment.Center
     ) {
@@ -342,11 +341,11 @@ fun GoraScreenEnter(
 /** Swatch color for an accent option (the vivid dark-theme primary). */
 fun accentSwatchColor(accent: AccentColor): Color = when (accent) {
     AccentColor.TEAL -> GoraAccentTeal.primaryDark
-    AccentColor.BLUE -> GoraAccentBlue.primaryDark
-    AccentColor.VIOLET -> GoraAccentViolet.primaryDark
-    AccentColor.ORANGE -> GoraAccentOrange.primaryDark
-    AccentColor.GREEN -> GoraAccentGreen.primaryDark
-    AccentColor.PINK -> GoraAccentPink.primaryDark
+    AccentColor.SLATE -> GoraAccentSlate.primaryDark
+    AccentColor.STONE -> GoraAccentStone.primaryDark
+    AccentColor.SAGE -> GoraAccentSage.primaryDark
+    AccentColor.GRAPHITE -> GoraAccentGraphite.primaryDark
+    AccentColor.PORCELAIN -> GoraAccentPorcelain.primaryDark
 }
 
 /**
@@ -387,7 +386,8 @@ fun AccentPicker(
                     Icon(
                         imageVector = Icons.Rounded.Check,
                         contentDescription = stringResource(accent.labelRes),
-                        tint = Color.White,
+                        // Light swatches (porcelain, graphite) need a dark check.
+                        tint = if (swatch.luminance() > 0.6f) Color(0xFF0C0D10) else Color.White,
                         modifier = Modifier.size(22.dp)
                     )
                 }
