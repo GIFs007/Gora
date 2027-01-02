@@ -92,6 +92,7 @@ import com.gora.vpn.ui.components.AdBannerSlot
 import com.gora.vpn.ui.components.ConnectionStepsCard
 import com.gora.vpn.ui.components.GoraCard
 import com.gora.vpn.ui.components.GoraIconTile
+import com.gora.vpn.ui.components.deriveConnectionAnalysis
 import com.gora.vpn.ui.components.deriveConnectionSteps
 import com.gora.vpn.ui.theme.JetBrainsMonoFontFamily
 import com.gora.vpn.ui.theme.LocalGoraColors
@@ -123,6 +124,9 @@ fun HomeScreen(
     onToggleHttp: () -> Unit,
     onToggleAdBlock: () -> Unit,
     onCopyText: (String, String) -> Unit,
+    onCopyDiagnostics: () -> Unit,
+    onShareDiagnostics: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
     canRequestAds: Boolean = false,
     isProActive: Boolean = false,
     modifier: Modifier = Modifier
@@ -144,6 +148,21 @@ fun HomeScreen(
 
     val connectionSteps = remember(connectionState, diagnosticEntries, stats.connectivityCheck) {
         deriveConnectionSteps(connectionState, diagnosticEntries, stats.connectivityCheck)
+    }
+
+    // Analysis for the expandable box on the steps card: derived only
+    // from state the app already has — same inputs as the steps.
+    val connectionAnalysis = remember(
+        connectionState, diagnosticEntries, connectionSteps,
+        settings.tunnelEngine, stats.activeEndpoint
+    ) {
+        deriveConnectionAnalysis(
+            state = connectionState,
+            entries = diagnosticEntries,
+            steps = connectionSteps,
+            engineLabel = settings.tunnelEngine.label,
+            fallbackEndpoint = stats.activeEndpoint
+        )
     }
 
     val showConnectionSteps = connectionState is VpnConnectionState.Registering ||
@@ -310,6 +329,10 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.height(14.dp))
                     ConnectionStepsCard(
                         steps = connectionSteps,
+                        analysis = connectionAnalysis,
+                        onCopyAnalysis = onCopyDiagnostics,
+                        onShareAnalysis = onShareDiagnostics,
+                        onOpenDiagnostics = onOpenDiagnostics,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }

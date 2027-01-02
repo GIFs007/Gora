@@ -24,6 +24,19 @@
     <string name="conn_step_connecting">ချိတ်ဆက်နေသည်</string>
     <string name="conn_step_verifying">အတည်ပြုနေသည်</string>
     <string name="conn_step_connected">ချိတ်ဆက်ပြီး</string>
+    <!-- Connection analysis box (expandable, on the steps card) -->
+    <string name="conn_analysis_title">ချိတ်ဆက်မှု အသေးစိတ်</string>
+    <string name="conn_analysis_now">လက်ရှိ အဆင့်</string>
+    <string name="conn_analysis_doing">အခု လုပ်နေတာ</string>
+    <string name="conn_analysis_endpoint">Endpoint</string>
+    <string name="conn_analysis_engine">အင်ဂျင်</string>
+    <string name="conn_analysis_tried">စမ်းသပ်ပြီးသား Endpoint များ</string>
+    <string name="conn_analysis_unreachable">ချိတ်ဆက်မရပါ</string>
+    <string name="conn_analysis_why_failed">ချိတ်မရတဲ့ အကြောင်းရင်း</string>
+    <string name="conn_analysis_open_diagnostics">စစ်ဆေးမှတ်တမ်း ဖွင့်မည်</string>
+    <string name="conn_analysis_expand">အသေးစိတ် ပြမည်</string>
+    <string name="conn_analysis_collapse">အသေးစိတ် ဝှက်မည်</string>
+    <string name="conn_analysis_close">ပိတ်မည်</string>
 
     <!-- Connectivity Self-Test -->
     <string name="conn_check_idle">အသင့်ဖြစ်ပြီ</string>
