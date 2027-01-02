@@ -75,7 +75,6 @@ import com.gora.vpn.data.model.SplitTunnelMode
 import com.gora.vpn.data.model.TunnelEngine
 import com.gora.vpn.data.model.WarpAccount
 import com.gora.vpn.monetization.EntitlementState
-import com.gora.vpn.ui.components.DiagnosticsSheet
 import com.gora.vpn.ui.components.SplitTunnelSheet
 import com.gora.vpn.ui.theme.JetBrainsMonoFontFamily
 import com.gora.vpn.ui.theme.LocalGoraColors
@@ -91,13 +90,11 @@ fun SettingsScreen(
     autoCheckUpdates: Boolean,
     isBatteryExempted: Boolean,
     installedApps: List<InstalledAppInfo>,
-    diagnosticLogs: List<String>,
-    coreVersion: String,
-    onClearLogs: () -> Unit,
     onOpenPaywall: () -> Unit,
     onShowPrivacyOptions: () -> Unit,
     onOpenAccounts: () -> Unit,
     onOpenNetworkQuality: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
     onOpenAbout: () -> Unit,
     onSetHideFromRecents: (Boolean) -> Unit,
     onSetAutoCheckUpdates: (Boolean) -> Unit,
@@ -125,7 +122,6 @@ fun SettingsScreen(
 
     var showLicenseDialog by remember { mutableStateOf(false) }
     var showSplitSheet by remember { mutableStateOf(false) }
-    var showDiagnosticsSheet by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -504,7 +500,7 @@ fun SettingsScreen(
                         icon = Icons.Rounded.Terminal,
                         title = stringResource(R.string.diagnostics_title),
                         subtitle = stringResource(R.string.diagnostics_subtitle),
-                        onClick = { showDiagnosticsSheet = true },
+                        onClick = onOpenDiagnostics,
                         modifier = Modifier.testTag("diagnostics_row")
                     )
                 }
@@ -582,15 +578,6 @@ fun SettingsScreen(
                 showSplitSheet = false
                 onSaveSplitTunnel(mode, selected)
             }
-        )
-    }
-
-    if (showDiagnosticsSheet) {
-        DiagnosticsSheet(
-            logs = diagnosticLogs,
-            coreVersion = coreVersion,
-            onClear = onClearLogs,
-            onDismiss = { showDiagnosticsSheet = false }
         )
     }
 }
