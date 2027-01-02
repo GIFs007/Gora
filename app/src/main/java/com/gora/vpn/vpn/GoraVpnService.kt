@@ -13,6 +13,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.service.quicksettings.TileService
 import androidx.core.app.NotificationCompat
 import com.example.R
@@ -22,7 +23,10 @@ import com.gora.vpn.data.model.ActiveNetworkType
 import com.gora.vpn.data.model.AppSettings
 import com.gora.vpn.data.model.ConnectivityCheckStatus
 import com.gora.vpn.data.model.TunStack
+import com.gora.vpn.data.model.TunnelEngine
 import com.gora.vpn.data.model.VpnConnectionState
+import com.gora.vpn.data.model.WarpAccount
+import org.json.JSONObject
 import com.gora.vpn.service.GoraTileService
 import io.nekohasekai.libbox.CommandClient
 import io.nekohasekai.libbox.CommandClientHandler
@@ -80,6 +84,9 @@ class GoraVpnService : VpnService() {
     private var commandServer: CommandServer? = null
     private var commandClient: CommandClient? = null
     private var platformInterface: GoraPlatformInterface? = null
+
+    /** TUN fd owned by the MASQUE engine path (null on the WireGuard path). */
+    private var masqueTunPfd: ParcelFileDescriptor? = null
 
     @Volatile
     private var userRequestedDisconnect = false
@@ -336,6 +343,39 @@ class GoraVpnService : VpnService() {
             updateStateAndNotify(VpnConnectionState.Connecting)
             VpnStateHub.setConnectivityCheck(ConnectivityCheckStatus.IDLE)
 
+            // 3b. MASQUE (experimental, step 2): if the user selected it, try
+            // the Rust engine first. On ANY failure, fall back to WireGuard
+            // below — a MASQUE failure must never fail the whole connect.
+            if (settings.tunnelEngine == TunnelEngine.MASQUE && settings.tunEnabled) {
+                if (startMasqueTunnel(account, settings, chosenEndpoint)) {
+                    val now = System.currentTimeMillis()
+                    connectedAtMs = now
+                    reconnectAttempt = 0
+                    VpnStateHub.updateStats { current ->
+                        current.copy(
+                            connectedSinceMs = now,
+                            rxBytes = 0L,
+                            txBytes = 0L,
+                            rxRateBytesPerSec = 0L,
+                            txRateBytesPerSec = 0L,
+                            activeEndpoint = chosenEndpoint,
+                            tunActive = true,
+                            history = emptyList()
+                        )
+                    }
+                    // The MASQUE path runs no local sing-box proxies, so the
+                    // trace check must not use the proxy ports.
+                    verifyConnectivityThroughTunnel(
+                        chosenEndpoint,
+                        settings.copy(socksProxyEnabled = false, httpProxyEnabled = false),
+                        repo
+                    )
+                    return
+                }
+                VpnStateHub.logEvent("MASQUE failed, falling back to WireGuard")
+                stopMasqueEngine()
+            }
+
             // 4. Clean previous instance & give OS time to release local proxy ports
             stopLibboxCore()
             delay(150)
@@ -443,6 +483,76 @@ class GoraVpnService : VpnService() {
             stopForegroundSafely()
             stopSelf()
         }
+    }
+
+    /**
+     * Try the experimental Rust MASQUE engine. Returns true only once the
+     * HTTP/3 CONNECT-IP request is accepted. Establishes the Android TUN
+     * here (the Rust side only pumps packets on the fd it is given) and
+     * passes the WARP account through as the profile JSON. The MASQUE
+     * client-certificate identity is intentionally absent until step 3
+     * enrolls it — until then the engine returns ERROR_NO_IDENTITY and the
+     * caller falls back to WireGuard.
+     */
+    private fun startMasqueTunnel(
+        account: WarpAccount,
+        settings: AppSettings,
+        endpoint: String,
+    ): Boolean {
+        if (!MasqueEngine.isLinked) {
+            VpnStateHub.logEvent("MASQUE not linked: libgora_masque.so is missing (see rust/masque-engine/README.md)")
+            return false
+        }
+        if (!MasqueEngine.isReady) {
+            VpnStateHub.logEvent("MASQUE engine not ready")
+            return false
+        }
+        return try {
+            val builder = Builder().apply {
+                setSession("Gora MASQUE")
+                setMtu(settings.mtu.coerceIn(1200, 1420))
+                runCatching { setUnderlyingNetworks(null) }
+                if (account.ipv4.isNotBlank()) addAddress(account.ipv4, 32)
+                if (settings.ipv6Enabled && account.ipv6.isNotBlank()) addAddress(account.ipv6, 128)
+                addRoute("0.0.0.0", 0)
+                if (settings.ipv6Enabled) addRoute("::", 0)
+                addDnsServer("1.1.1.1")
+            }
+            val pfd = builder.establish()
+                ?: run { VpnStateHub.logEvent("MASQUE: TUN establish returned null"); return false }
+            val tunFd = pfd.detachFd()
+            val profileJson = JSONObject().apply {
+                put("host", "engage.cloudflareclient.com")
+                put("port", 443)
+                put("mtu", settings.mtu)
+                put("device_id", account.deviceId)
+                // masque_identity is absent until step 3 enrolls the P-256
+                // client certificate; the engine then returns
+                // ERROR_NO_IDENTITY and we fall back to WireGuard.
+            }.toString()
+            val warpSecret = account.token.toByteArray(Charsets.UTF_8)
+            val code = MasqueEngine.startWithService(tunFd, profileJson, warpSecret, this)
+            if (code == MasqueEngine.OK) {
+                masqueTunPfd = pfd
+                VpnStateHub.logEvent("MASQUE tunnel up • engage.cloudflareclient.com:443 • ${MasqueEngine.getStatus()}")
+                true
+            } else {
+                VpnStateHub.logEvent("MASQUE start failed (code=$code): ${MasqueEngine.getStatus()}")
+                runCatching { ParcelFileDescriptor.adoptFd(tunFd).close() }
+                runCatching { pfd.close() }
+                false
+            }
+        } catch (e: Exception) {
+            VpnStateHub.logEvent("MASQUE start threw: ${e.message?.take(120)}")
+            false
+        }
+    }
+
+    /** Stop the MASQUE engine (if running) and close its TUN fd. */
+    private fun stopMasqueEngine() {
+        runCatching { MasqueEngine.stop() }
+        runCatching { masqueTunPfd?.close() }
+        masqueTunPfd = null
     }
 
     private fun verifyConnectivityThroughTunnel(
@@ -679,6 +789,7 @@ class GoraVpnService : VpnService() {
     }
 
     private fun stopLibboxCore() {
+        stopMasqueEngine()
         runCatching { commandClient?.disconnect() }
         commandClient = null
         runCatching { commandServer?.closeService() }
