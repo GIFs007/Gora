@@ -11,6 +11,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.ConnectionPool
+import okhttp3.Protocol
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -46,21 +48,35 @@ class WarpApiClient {
         .build()
 
     /**
-     * Client used only for WARP registration. It is deliberately stricter than
-     * [httpClient]: a hard call timeout so a stalled connection can never hang
-     * the UI on "Registering..." forever, no silent OkHttp retries (the caller
-     * retries with backoff instead), and NO_PROXY so the request always uses
-     * the physical network directly — never a system/local proxy and never a
-     * VPN tunnel that does not exist yet.
+     * Builds a fresh client for one WARP registration attempt. It is
+     * deliberately stricter than [httpClient]: a hard call timeout so a
+     * stalled connection can never hang the UI on "Registering..." forever,
+     * no silent OkHttp retries (the caller retries with backoff instead),
+     * and NO_PROXY so the request always uses the physical network
+     * directly — never a system/local proxy and never a VPN tunnel that
+     * does not exist yet.
+     *
+     * A new client is built per attempt (instead of sharing one) so no
+     * pooled connection is ever reused: a stale pooled connection is a
+     * classic source of "Connection reset" on the first request of a
+     * retry. The pool is also emptied (0 idle connections) for the same
+     * reason. On later attempts the client speaks HTTP/1.1 only: some
+     * middleboxes reset HTTP/2 (ALPN h2) connections to
+     * api.cloudflareclient.com while plain HTTP/1.1 TLS passes.
+     * TLS verification is never disabled.
      */
-    private val registrationClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .writeTimeout(8, TimeUnit.SECONDS)
-        .callTimeout(REGISTRATION_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(false)
-        .proxy(Proxy.NO_PROXY)
-        .build()
+    private fun newRegistrationClient(http1Only: Boolean): OkHttpClient {
+        val builder = OkHttpClient.Builder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .writeTimeout(8, TimeUnit.SECONDS)
+            .callTimeout(REGISTRATION_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(false)
+            .proxy(Proxy.NO_PROXY)
+            .connectionPool(ConnectionPool(0, 1, TimeUnit.NANOSECONDS))
+        if (http1Only) builder.protocols(listOf(Protocol.HTTP_1_1))
+        return builder.build()
+    }
 
     /**
      * Generates a WireGuard Curve25519 keypair on-device and registers a new
@@ -83,12 +99,15 @@ class WarpApiClient {
             }
 
             val bodyText = bodyJson.toString()
-            // Bounded retries: each HTTP call has a hard 15s call timeout, so
-            // the whole registration can take at most ~3 attempts x 2 URLs x
-            // 15s, and GoraVpnService caps it further at 60s total. Before
-            // this fix the call had no call timeout and OkHttp silently
-            // retried, so the UI could sit on "Registering..." forever.
-            var lastError: Throwable? = null
+            // Bounded retries: each HTTP call has a hard 15s call timeout, and
+            // GoraVpnService caps the whole step at 60s total. Every attempt
+            // uses a fresh client (no pooled connection reuse) and later
+            // attempts speak HTTP/1.1 only, which survives middleboxes that
+            // reset HTTP/2 connections to api.cloudflareclient.com.
+            // Each failure is recorded per host so the Diagnostics log (and
+            // the error message) names exactly which host failed and how,
+            // instead of a bare "Connection reset".
+            val failures = mutableListOf<String>()
             repeat(REGISTRATION_MAX_ATTEMPTS) { attempt ->
                 for (baseUrl in REGISTRATION_URLS) {
                     try {
@@ -100,17 +119,62 @@ class WarpApiClient {
                             .post(bodyText.toRequestBody(jsonMediaType))
                             .build()
 
-                        val raw = executeCancellable(registrationClient, request)
+                        val raw = executeCancellable(
+                            newRegistrationClient(http1Only = attempt > 0),
+                            request
+                        )
                         return@runCatching parseRegistrationResponse(raw, privateKey, publicKey)
                     } catch (t: Throwable) {
-                        lastError = t
+                        failures.add("$baseUrl: ${describeFailure(t)}")
                     }
                 }
                 if (attempt < REGISTRATION_MAX_ATTEMPTS - 1) {
                     delay(REGISTRATION_RETRY_DELAY_MS * (attempt + 1))
                 }
             }
-            throw (lastError ?: IllegalStateException("WARP registration failed"))
+            throw IllegalStateException(buildRegistrationFailureMessage(failures))
+        }
+    }
+
+    /**
+     * Short, human-readable cause for one failed registration attempt, so
+     * the Diagnostics log can name the host and the failure kind.
+     */
+    private fun describeFailure(t: Throwable): String {
+        val msg = t.message.orEmpty()
+        return when {
+            // An HTTP error thrown by executeCancellable already carries the
+            // status code ("WARP registration HTTP 429: ..."); keep it whole.
+            msg.startsWith("WARP registration HTTP") -> msg.take(120)
+            msg.contains("reset", ignoreCase = true) ->
+                "connection reset by network"
+            msg.contains("timed out", ignoreCase = true) ||
+                msg.contains("timeout", ignoreCase = true) -> "timed out"
+            msg.contains("Unable to resolve host", ignoreCase = true) ->
+                "DNS lookup failed"
+            msg.isNotBlank() -> msg.take(80)
+            else -> t.javaClass.simpleName
+        }
+    }
+
+    /**
+     * Error for the whole registration step. The full text is written to the
+     * Diagnostics log by GoraVpnService; the Home screen shows the first
+     * part of it. A reset on every host means this network is interrupting
+     * the TLS connection to api.cloudflareclient.com (SNI/host filtering),
+     * so the message says so and suggests mobile data — retrying the same
+     * host on the same network will keep failing the same way.
+     */
+    private fun buildRegistrationFailureMessage(failures: List<String>): String {
+        if (failures.isEmpty()) return "WARP registration failed"
+        val allReset = failures.all { it.contains("connection reset") }
+        val detail = failures.joinToString("; ").take(300)
+        return if (allReset) {
+            "WARP registration failed: connection reset by this network on " +
+                "api.cloudflareclient.com (tried ${failures.size} endpoints). " +
+                "Try mobile data or another Wi-Fi network. [$detail]"
+        } else {
+            "WARP registration failed: $detail"
         }
     }
 
@@ -379,9 +443,18 @@ class WarpApiClient {
 
     companion object {
         private const val BASE_URL = "https://api.cloudflareclient.com/v0a2158"
+        // All known WARP clients register only via api.cloudflareclient.com;
+        // engage.cloudflareclient.com is the WireGuard tunnel endpoint host,
+        // not a registration host, so it is deliberately not listed here.
+        // Extra version paths (v0a2223, v0a5641) are ones other clients use;
+        // they help if Cloudflare stops answering one version, but they
+        // cannot help if the host itself is reset by the network — that case
+        // is reported as a reset so the user can switch networks.
         private val REGISTRATION_URLS = listOf(
             "https://api.cloudflareclient.com/v0a2158",
-            "https://api.cloudflareclient.com/v0a4005"
+            "https://api.cloudflareclient.com/v0a4005",
+            "https://api.cloudflareclient.com/v0a2223",
+            "https://api.cloudflareclient.com/v0a5641"
         )
         private const val TRACE_URL = "https://cloudflare.com/cdn-cgi/trace"
         private const val USER_AGENT = "okhttp/3.12.1"
@@ -389,7 +462,7 @@ class WarpApiClient {
         // Hard per-call timeout for a registration HTTP request, max attempts
         // across all registration base URLs, and backoff between attempts.
         private const val REGISTRATION_CALL_TIMEOUT_SECONDS = 15L
-        private const val REGISTRATION_MAX_ATTEMPTS = 3
+        private const val REGISTRATION_MAX_ATTEMPTS = 2
         private const val REGISTRATION_RETRY_DELAY_MS = 1000L
     }
 }
