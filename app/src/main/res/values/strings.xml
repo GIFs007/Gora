@@ -216,5 +216,6 @@
     <string name="vpn_permission_denied">VPN permission is required to establish TUN.</string>
     <string name="error_registration_failed">Cloudflare WARP registration failed. Check internet and retry.</string>
     <string name="error_tunnel_failed">Tunnel error: %1$s</string>
+    <string name="error_verify_failed">Connected, but no traffic passed. All endpoints were tried — check Wi-Fi or mobile data, then tap Connect again.</string>
     <string name="scan_limit_reached">Scan cooldown active. Upgrade to Gora Pro for unlimited scans.</string>
 </resources>

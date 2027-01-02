@@ -12,8 +12,12 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.InetSocketAddress
+import java.net.PortUnreachableException
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.util.concurrent.atomic.AtomicInteger
 
 data class ScanProgress(
@@ -28,9 +32,9 @@ data class ScanProgress(
  * Improvements for home Wi-Fi / dual-Wi-Fi reliability:
  * - Binds probes to the active physical (non-VPN) network when available so scanning
  *   while connected measures real Wi-Fi/SIM latency instead of tunnel loopback.
- * - Strongly prefers standard WireGuard port 2408 (widest ISP/router compatibility)
- *   over alternate UDP ports when ranking TCP-reachable hosts so a scan never displaces
- *   a working 2408 endpoint with a blocked port on the same IP.
+ * - Probes the real UDP port of every endpoint: an endpoint proven UDP-blocked
+ *   (ICMP port unreachable) is ranked last even when TCP:443 to its host works.
+ *   A TCP-only probe can never prove a WireGuard UDP port is open.
  * - Never marks unreachable endpoints as fast; keeps last-known ordering intact on timeout.
  */
 class EndpointScanner(
@@ -94,8 +98,14 @@ class EndpointScanner(
             probed
         }
 
+        // A TCP:443 handshake says nothing about WireGuard UDP on this exact
+        // port: an ISP can allow TCP 443 while blocking UDP 2408/4500/500.
+        // Probe the real UDP port. Only a hard ICMP "port unreachable" counts
+        // as blocked; a timeout is unknown (Cloudflare drops malformed packets
+        // silently even when the port is open), so it keeps its TCP latency.
+        val udpBlocked = probeUdpBlocked(endpoint.host, endpoint.port, physicalNetwork)
         return endpoint.copy(
-            latencyMs = rttMs,
+            latencyMs = if (udpBlocked) null else rttMs,
             lastTestedMs = now
         )
     }
@@ -122,6 +132,33 @@ class EndpointScanner(
             }
         } catch (_: Exception) {
             null
+        }
+    }
+
+    /**
+     * Returns true only when the network proves this UDP host:port is closed
+     * (ICMP port unreachable). Returns false on timeout / any other error,
+     * because a silent drop is also what a healthy WARP endpoint does with a
+     * probe packet that is not a valid WireGuard handshake.
+     */
+    private fun probeUdpBlocked(host: String, port: Int, physicalNetwork: Network?): Boolean {
+        return try {
+            val socket = DatagramSocket()
+            socket.use { s ->
+                runCatching { physicalNetwork?.bindSocket(s) }
+                s.soTimeout = 700
+                val payload = byteArrayOf(0x01)
+                s.send(DatagramPacket(payload, payload.size, InetSocketAddress(host, port)))
+                val buf = ByteArray(256)
+                s.receive(DatagramPacket(buf, buf.size))
+                false // Any reply means the port is alive.
+            }
+        } catch (e: PortUnreachableException) {
+            true
+        } catch (e: SocketTimeoutException) {
+            false
+        } catch (_: Exception) {
+            false
         }
     }
 
