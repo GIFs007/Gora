@@ -328,7 +328,13 @@ fun HomeScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = stringResource(R.string.action_switch_node),
+                            text = stringResource(
+                                if (connectionState is VpnConnectionState.Error && account == null) {
+                                    R.string.action_retry_registration
+                                } else {
+                                    R.string.action_switch_node
+                                }
+                            ),
                             style = MaterialTheme.typography.labelLarge,
                             color = colors.primary
                         )
