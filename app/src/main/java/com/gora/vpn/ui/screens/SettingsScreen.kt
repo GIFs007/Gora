@@ -287,9 +287,10 @@ fun SettingsScreen(
                         modifier = Modifier.testTag("ipv6_toggle")
                     )
                     CardDivider()
-                    // MASQUE engine (experimental, step 1): records the
-                    // preference only. The connect flow still uses WireGuard
-                    // until the Rust engine is implemented in step 2.
+                    // MASQUE engine (experimental): when enabled, the
+                    // connect flow uses the MASQUE engine (Rust/QUIC) once
+                    // a WARP account is registered, and falls back to
+                    // WireGuard if MASQUE fails.
                     SettingsSwitchRow(
                         icon = Icons.Rounded.SettingsEthernet,
                         title = stringResource(R.string.setting_masque_engine),
