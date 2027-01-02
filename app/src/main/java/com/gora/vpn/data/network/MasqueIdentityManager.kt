@@ -7,6 +7,7 @@ import com.gora.vpn.data.preferences.GoraPreferences
 import java.math.BigInteger
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
+import java.security.Provider
 import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.spec.ECGenParameterSpec
@@ -17,6 +18,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import org.bouncycastle.asn1.x500.X500Name
+import org.bouncycastle.jce.provider.BouncyCastleProvider
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
@@ -197,6 +199,22 @@ class MasqueIdentityManager(
     companion object {
         private const val KEYSTORE_ALIAS = "gora_masque_identity"
 
+        /**
+         * The BUNDLED BouncyCastle provider (bcprov-jdk18on 1.80).
+         * Android ships its own stripped provider under the same name
+         * "BC", which has no EC KeyFactory — looking "EC" up from the
+         * platform "BC" throws "no such algorithm: EC for provider BC"
+         * and killed every MASQUE start in v1.0.19 (the cert is built
+         * fresh from the stored key on every start). Always pass this
+         * INSTANCE — never the string "BC" — so the bundled provider's
+         * EC implementation is used. The instance needs no
+         * Security.addProvider registration: KeyFactory.getInstance(..,
+         * provider) and JcaContentSignerBuilder.setProvider(provider)
+         * use it directly, and registering it globally could shadow
+         * the platform providers other code relies on.
+         */
+        private val bcProvider: Provider = BouncyCastleProvider()
+
         fun pemEncode(type: String, der: ByteArray): String {
             val base64 = Base64.encodeToString(der, Base64.NO_WRAP)
                 .chunked(64).joinToString("\n")
@@ -238,17 +256,18 @@ class MasqueIdentityManager(
                 SubjectPublicKeyInfo.getInstance(publicKey.encoded),
             )
             val signer = JcaContentSignerBuilder("SHA256withECDSA")
-                .setProvider("BC")
+                .setProvider(bcProvider)
                 .build(privateKey)
             val holder = builder.build(signer)
             return pemEncode("CERTIFICATE", holder.encoded)
         }
 
         private fun parsePrivateKey(pem: String): PrivateKey {
-            // Parse with the BouncyCastle provider so the result is a
-            // BCECPrivateKey, which derivePublicKey needs below.
+            // Parse with the BUNDLED BouncyCastle provider (bcProvider)
+            // so the result is a BCECPrivateKey, which derivePublicKey
+            // needs below. The platform "BC" has no EC KeyFactory.
             val spec = PKCS8EncodedKeySpec(pemDecode(pem))
-            return KeyFactory.getInstance("EC", "BC").generatePrivate(spec)
+            return KeyFactory.getInstance("EC", bcProvider).generatePrivate(spec)
         }
 
         /**
@@ -257,7 +276,7 @@ class MasqueIdentityManager(
          * is ever reconstructed by hand.
          */
         private fun derivePublicKey(privateKey: PrivateKey): java.security.PublicKey {
-            val keyFactory = KeyFactory.getInstance("EC", "BC")
+            val keyFactory = KeyFactory.getInstance("EC", bcProvider)
             val priv = org.bouncycastle.jcajce.provider.asymmetric.ec.BCECPrivateKey::class.java
                 .cast(privateKey)
                 ?: throw IllegalStateException("MASQUE private key is not a BC EC key")
