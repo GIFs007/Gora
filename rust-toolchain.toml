@@ -1,0 +1,19 @@
+# Pinned Rust toolchain for the Gora MASQUE engine (step 4).
+#
+# Matches Usque (MIT reference), which pins Rust 1.97.1 and the same
+# Android targets in its workspace rust-toolchain.toml. The toolchain
+# file lives at the repo root so `cargo`/`cargo-ndk` invoked from the
+# repo root (by Gradle or CI) use this version automatically.
+#
+# The Android targets are the three ABIs the app ships:
+# aarch64-linux-android (arm64-v8a), armv7-linux-androideabi
+# (armeabi-v7a), x86_64-linux-android (x86_64).
+[toolchain]
+channel = "1.97.1"
+profile = "minimal"
+components = ["rustfmt", "clippy"]
+targets = [
+    "aarch64-linux-android",
+    "armv7-linux-androideabi",
+    "x86_64-linux-android",
+]
