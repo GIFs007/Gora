@@ -19,9 +19,12 @@
 # Requirements (when building for real):
 # - Rust 1.97.1 (see rust-toolchain.toml) + the three Android targets
 # - cargo-ndk (`cargo install cargo-ndk`)
-# - Android NDK 29.0.14206865 (same version Usque pins), via
-#   ANDROID_NDK_HOME, ANDROID_NDK_ROOT, ANDROID_HOME/ndk/<version> or
-#   ANDROID_SDK_ROOT/ndk/<version>
+# - Android NDK 29.0.14206865 (same version Usque pins). The 29 directory
+#   under ANDROID_HOME/ndk/ or ANDROID_SDK_ROOT/ndk/ is preferred when it
+#   exists, because the GitHub runner pre-sets ANDROID_NDK_HOME to the
+#   bundled NDK 27 — using that first would silently build with NDK 27.
+#   ANDROID_NDK_HOME / ANDROID_NDK_ROOT are used only as a fallback when
+#   no 29 directory exists.
 # - cmake 3.22.1 on PATH (quiche builds BoringSSL from source via CMake;
 #   cargo-ndk finds the NDK's bundled CMake if ANDROID_NDK_HOME is set)
 set -u
@@ -46,15 +49,20 @@ command -v cargo >/dev/null 2>&1 || warn_skip "'cargo' not found on PATH."
 command -v cargo-ndk >/dev/null 2>&1 || warn_skip "'cargo-ndk' not found (install with: cargo install cargo-ndk)."
 [ -f "$CRATE/Cargo.toml" ] || warn_skip "crate not found at $CRATE/Cargo.toml."
 
-# Resolve the NDK (same precedence as Usque's build_android_rust.ps1).
-NDK_HOME="${ANDROID_NDK_HOME:-}"
-if [ -z "$NDK_HOME" ] && [ -n "${ANDROID_NDK_ROOT:-}" ]; then NDK_HOME="$ANDROID_NDK_ROOT"; fi
-if [ -z "$NDK_HOME" ] && [ -n "${ANDROID_HOME:-}" ]; then NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"; fi
-if [ -z "$NDK_HOME" ] && [ -n "${ANDROID_SDK_ROOT:-}" ]; then NDK_HOME="$ANDROID_SDK_ROOT/ndk/$NDK_VERSION"; fi
-if [ -z "$NDK_HOME" ] || [ ! -d "$NDK_HOME" ]; then
-  warn_skip "Android NDK $NDK_VERSION not found (set ANDROID_NDK_HOME)."
+# Resolve the NDK: prefer the pinned NDK $NDK_VERSION directory under
+# ANDROID_HOME/ndk/ or ANDROID_SDK_ROOT/ndk/ when it exists. Only then
+# fall back to ANDROID_NDK_HOME / ANDROID_NDK_ROOT (on the GitHub runner
+# ANDROID_NDK_HOME is pre-set to the bundled NDK 27.3.13750724, which
+# must NOT win over an installed NDK 29).
+NDK_HOME=""
+for cand in "${ANDROID_HOME:-}/ndk/$NDK_VERSION" "${ANDROID_SDK_ROOT:-}/ndk/$NDK_VERSION" "${ANDROID_NDK_HOME:-}" "${ANDROID_NDK_ROOT:-}"; do
+  if [ -n "$cand" ] && [ -d "$cand" ]; then NDK_HOME="$cand"; break; fi
+done
+if [ -z "$NDK_HOME" ]; then
+  warn_skip "Android NDK $NDK_VERSION not found (install ndk;$NDK_VERSION or set ANDROID_NDK_HOME)."
 fi
 export ANDROID_NDK_HOME="$NDK_HOME"
+export ANDROID_NDK_ROOT="$NDK_HOME"
 
 # cargo-ndk maps ABI names to Rust targets.
 declare -A TARGETS=(
@@ -71,10 +79,18 @@ done
 
 echo "Building MASQUE engine (libgora_masque.so) for ABIs: $ABIS"
 echo "NDK: $NDK_HOME"
+echo "Crate: $CRATE"
 # --platform 24 matches the app's minSdk 24.
+# cargo-ndk runs `cargo metadata` from the CURRENT directory to discover
+# the package and does not forward --manifest-path to that step, so it
+# must be run from inside the crate directory — running it from the repo
+# root fails with "could not find `Cargo.toml`" (v1.0.7 run). The -o
+# path is absolute, so the .so files still land in app/src/main/jniLibs.
 # shellcheck disable=SC2086
-cargo ndk $NDK_TARGETS --platform 24 -o "$OUT" build --release \
-  --manifest-path "$CRATE/Cargo.toml" || {
+(
+  cd "$CRATE" || exit 1
+  cargo ndk $NDK_TARGETS --platform 24 -o "$OUT" build --release
+) || {
   echo "ERROR: cargo-ndk build failed — see the log above (likely quiche/boring API drift or the BoringSSL CMake build)." >&2
   exit 1
 }
