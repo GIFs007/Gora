@@ -1,20 +1,28 @@
-# Gora MASQUE engine (experimental, step 1: skeleton only).
-#
-# This crate is the future home of Gora's Rust MASQUE (HTTP/3 CONNECT-IP)
-# engine for Cloudflare WARP. It is a standalone crate, NOT yet a member of
-# any workspace and NOT yet wired into the Android build or the connect flow.
-# The real engine (step 2) will be based on the design of Usque's
-# `usque-transport` / `usque-android` crates (MIT, see NOTICE.md) — quiche
-# for QUIC/HTTP-3, a smoltcp user-space netstack for the TUN data plane, and
-# a JNI boundary modelled on Usque's `NativeEngine` API. No Usque code is
-# copied in this step: this file only declares the crate and the JNI
-# entry-point signatures the Kotlin side will call.
+// Gora MASQUE engine (experimental, step 2).
+//
+// This crate is the home of Gora's Rust MASQUE (HTTP/3 CONNECT-IP) engine
+// for Cloudflare WARP. It is a standalone crate, NOT yet a member of any
+// workspace. It is wired into the Android build only via the documented
+// cargo-ndk steps in README.md, and into the connect flow only through
+// `MasqueEngine` (see `app/src/main/java/com/gora/vpn/vpn/MasqueEngine.kt`).
+//
+// Protocol (own implementation, guided by the public protocol constants in
+// Usque's `usque-transport` crate, MIT, see NOTICE.md — no Usque code is
+// copied): QUIC (quiche) + HTTP/3 extended CONNECT to
+// `engage.cloudflareclient.com:443`, `:authority cloudflareaccess.com`,
+// `:protocol cf-connect-ip`, `capsule-protocol: ?1`, IP packets carried as
+// HTTP/3 datagrams (RFC 9297 CONNECT-IP). Authentication is mTLS with a
+// P-256 client certificate issued for the WARP account (the "MASQUE
+// identity"); Gora's WireGuard Curve25519 keys cannot authenticate this
+// connection, so the identity must be enrolled first (step 3) and is passed
+// in the profile JSON as PEM. Without it the engine returns
+// ERROR_NO_IDENTITY and Kotlin falls back to WireGuard.
 [package]
 name = "gora-masque-engine"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
-description = "Experimental Rust MASQUE (HTTP/3 CONNECT-IP) engine for Gora (skeleton)"
+description = "Experimental Rust MASQUE (HTTP/3 CONNECT-IP) engine for Gora"
 
 [lib]
 name = "gora_masque"
@@ -25,6 +33,14 @@ jni = "0.22.4"
 libc = "0.2"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+# quiche 0.30 provides QUIC + HTTP/3. It builds BoringSSL from source via
+# CMake; on Android that needs the NDK + cargo-ndk (see README.md).
+# `boring` is the same major version quiche 0.30 depends on; it is needed
+# only to build the mTLS SslContext for the client certificate. If cargo
+# reports a version mismatch here, pin `boring` to the version in
+# Cargo.lock after the first successful build instead of guessing.
+quiche = "0.30"
+boring = "4"
 tokio = { version = "1.47", features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
 
 [profile.release]
