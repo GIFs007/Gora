@@ -18,6 +18,13 @@
     <string name="status_disconnecting">ရပ်တန့်နေ…</string>
     <string name="status_error">အမှားအယွင်း</string>
 
+    <!-- Connection Progress Steps (Home screen) -->
+    <string name="conn_step_registering">မှတ်ပုံတင်နေသည်</string>
+    <string name="conn_step_finding_endpoint">အမြန်ဆုံး Endpoint ရှာနေသည်</string>
+    <string name="conn_step_connecting">ချိတ်ဆက်နေသည်</string>
+    <string name="conn_step_verifying">အတည်ပြုနေသည်</string>
+    <string name="conn_step_connected">ချိတ်ဆက်ပြီး</string>
+
     <!-- Connectivity Self-Test -->
     <string name="conn_check_idle">အသင့်ဖြစ်ပြီ</string>
     <string name="conn_check_checking">အင်တာနက် စစ်ဆေးနေ…</string>

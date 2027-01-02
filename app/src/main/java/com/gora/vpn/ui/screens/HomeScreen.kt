@@ -73,6 +73,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.gora.vpn.data.model.ActiveNetworkType
 import com.gora.vpn.data.model.AppSettings
@@ -81,9 +82,12 @@ import com.gora.vpn.data.model.VpnConnectionState
 import com.gora.vpn.data.model.VpnStats
 import com.gora.vpn.data.model.WarpAccount
 import com.gora.vpn.ui.components.AdBannerSlot
+import com.gora.vpn.ui.components.ConnectionStepsCard
+import com.gora.vpn.ui.components.deriveConnectionSteps
 import com.gora.vpn.ui.theme.JetBrainsMonoFontFamily
 import com.gora.vpn.ui.theme.LocalGoraColors
 import com.gora.vpn.ui.util.FormatUtils
+import com.gora.vpn.vpn.VpnStateHub
 import kotlinx.coroutines.delay
 
 /**
@@ -122,6 +126,22 @@ fun HomeScreen(
         connectionState is VpnConnectionState.Scanning ||
         connectionState is VpnConnectionState.Reconnecting ||
         connectionState is VpnConnectionState.Disconnecting
+
+    // Connection progress steps (Muse-style): derived only from state
+    // the app already has — connectionState, the diagnostics log, and
+    // the connectivity check. Shown while connecting and kept on error
+    // so the user sees where it stopped; hidden once connected or idle.
+    val diagnosticEntries by VpnStateHub.diagnosticEntries.collectAsStateWithLifecycle()
+
+    val connectionSteps = remember(connectionState, diagnosticEntries, stats.connectivityCheck) {
+        deriveConnectionSteps(connectionState, diagnosticEntries, stats.connectivityCheck)
+    }
+
+    val showConnectionSteps = connectionState is VpnConnectionState.Registering ||
+        connectionState is VpnConnectionState.Scanning ||
+        connectionState is VpnConnectionState.Connecting ||
+        connectionState is VpnConnectionState.Reconnecting ||
+        connectionState is VpnConnectionState.Error
 
     // Elapsed time while registering, so a slow registration is visible
     // instead of a silent endless spinner. Resets when leaving Registering.
@@ -257,6 +277,14 @@ fun HomeScreen(
                         text = checkText,
                         style = MaterialTheme.typography.bodySmall,
                         color = if (isConnected) checkColor else colors.onSurfaceVariant
+                    )
+                }
+
+                if (showConnectionSteps) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    ConnectionStepsCard(
+                        steps = connectionSteps,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
 
