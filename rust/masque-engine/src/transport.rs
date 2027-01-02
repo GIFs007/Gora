@@ -86,6 +86,30 @@ pub struct EngineStatus {
     pub state: String,
     pub detail: String,
     pub last_error_code: i32,
+    /// Handshake diagnostics (v1.0.24): whether VpnService.protect()
+    /// accepted the QUIC socket, the relay peer, and bytes/packets sent
+    /// vs received. Surfaced in the handshake-timeout error so the
+    /// Diagnostics log proves whether the handshake packets ever left
+    /// the device instead of looping into the dead TUN.
+    pub protected: bool,
+    pub peer: String,
+    pub bytes_sent: u64,
+    pub bytes_recv: u64,
+    pub packets_sent: u64,
+}
+
+impl EngineStatus {
+    /// One-line handshake summary for the timeout error.
+    pub fn handshake_detail(&self) -> String {
+        format!(
+            "QUIC socket protected={}, relay {}, sent {} bytes in {} packets, received {} bytes",
+            self.protected,
+            if self.peer.is_empty() { "(unknown)" } else { &self.peer },
+            self.bytes_sent,
+            self.packets_sent,
+            self.bytes_recv
+        )
+    }
 }
 
 /// Handle to a running engine. `stop()` cancels the pump threads and
@@ -116,10 +140,13 @@ impl EngineHandle {
         match guard.as_ref() {
             Some(Ok(())) => Ok(()),
             Some(Err(e)) => Err(e.clone()),
-            None => Err(EngineError::new(
-                ERROR_TIMEOUT,
-                "MASQUE handshake timed out after 15s",
-            )),
+            None => {
+                let detail = self.status().handshake_detail();
+                Err(EngineError::new(
+                    ERROR_TIMEOUT,
+                    format!("MASQUE handshake timed out after 15s ({detail})"),
+                ))
+            }
         }
     }
 
@@ -279,6 +306,13 @@ fn run_transport(
             "VpnService.protect() refused the MASQUE UDP socket",
         ));
     }
+    // v1.0.24: record that protect() accepted the socket, so the
+    // handshake-timeout error can prove whether the QUIC packets ever
+    // had a route out of the device (see wait_handshake).
+    if let Ok(mut s) = status.lock() {
+        s.protected = true;
+        s.peer = peer.to_string();
+    }
     socket
         .set_nonblocking(false)
         .map_err(|e| EngineError::new(ERROR_NO_NETWORK, format!("UDP socket setup failed: {e}")))?;
@@ -286,7 +320,7 @@ fn run_transport(
         .local_addr()
         .map_err(|e| EngineError::new(ERROR_NO_NETWORK, format!("UDP local addr failed: {e}")))?;
 
-    set_status_shared(status, "handshake", &peer.to_string());
+    set_status_shared(status, "handshake", &format!("{peer} • socket protected"));
     let mut quic_config = build_quic_config(&identity)?;
     let mut scid = [0u8; 20];
     fill_random(&mut scid);
@@ -334,16 +368,32 @@ fn run_transport(
             ));
         }
         if !handshake_done && started.elapsed() > HANDSHAKE_TIMEOUT + Duration::from_secs(5) {
-            return Err(EngineError::new(ERROR_TIMEOUT, "MASQUE handshake timed out"));
+            let detail = status
+                .lock()
+                .map(|s| s.handshake_detail())
+                .unwrap_or_default();
+            return Err(EngineError::new(
+                ERROR_TIMEOUT,
+                format!("MASQUE handshake timed out ({detail})"),
+            ));
         }
 
         // Drive QUIC: recv with a timeout taken from the connection, capped
         // at 100ms so this loop also wakes regularly to drain TUN packets.
         let timeout = conn.timeout().map(|t| t.min(Duration::from_millis(100)))
             .or(Some(Duration::from_millis(100)));
-        let _ = socket.set_read_timeout(timeout);
+        // v1.0.24: never ignore this — a failed set_read_timeout leaves
+        // a blocking socket with no timeout, so the first recv_from
+        // blocks forever, no Initial is ever flushed, and the handshake
+        // hangs in total silence until wait_handshake times out at 15s.
+        socket.set_read_timeout(timeout).map_err(|e| {
+            EngineError::new(ERROR_NO_NETWORK, format!("UDP read timeout setup failed: {e}"))
+        })?;
         match socket.recv_from(&mut buf) {
             Ok((len, from)) => {
+                if let Ok(mut s) = status.lock() {
+                    s.bytes_recv += len as u64;
+                }
                 let recv_info = quiche::RecvInfo { to: local, from };
                 if let Err(e) = conn.recv(&mut buf[..len], recv_info) {
                     return Err(EngineError::new(ERROR_HANDSHAKE, format!("QUIC recv failed: {e:?}")));
@@ -473,7 +523,7 @@ fn run_transport(
         }
 
         // Flush QUIC packets.
-        flush_conn(&mut conn, &socket, &mut out)?;
+        flush_conn(&mut conn, &socket, &mut out, status)?;
     }
 }
 
@@ -505,9 +555,15 @@ fn pump_loop(
 
         let timeout = conn.timeout().map(|t| t.min(Duration::from_millis(100)))
             .or(Some(Duration::from_millis(100)));
-        let _ = socket.set_read_timeout(timeout);
+        // v1.0.24: see run_transport — never ignore this error.
+        socket.set_read_timeout(timeout).map_err(|e| {
+            EngineError::new(ERROR_TUNNEL, format!("UDP read timeout setup failed: {e}"))
+        })?;
         match socket.recv_from(buf) {
             Ok((len, from)) => {
+                if let Ok(mut s) = status.lock() {
+                    s.bytes_recv += len as u64;
+                }
                 let recv_info = quiche::RecvInfo { to: local, from };
                 conn.recv(&mut buf[..len], recv_info).map_err(|e| {
                     EngineError::new(ERROR_TUNNEL, format!("QUIC recv failed: {e:?}"))
@@ -584,8 +640,7 @@ fn pump_loop(
             }
         }
 
-        flush_conn(conn, socket, out)?;
-        let _ = status;
+        flush_conn(conn, socket, out, status)?;
     }
 }
 
@@ -594,12 +649,19 @@ fn flush_conn(
     conn: &mut quiche::Connection,
     socket: &UdpSocket,
     out: &mut [u8],
+    stats: &Arc<Mutex<EngineStatus>>,
 ) -> Result<(), EngineError> {
     loop {
         match conn.send(out) {
             Ok((len, send_info)) => {
                 if let Err(e) = socket.send_to(&out[..len], send_info.to) {
                     return Err(EngineError::new(ERROR_NO_NETWORK, format!("UDP send failed: {e}")));
+                }
+                // v1.0.24: count what actually left the device — the
+                // handshake-timeout error reports this (see wait_handshake).
+                if let Ok(mut s) = stats.lock() {
+                    s.bytes_sent += len as u64;
+                    s.packets_sent += 1;
                 }
             }
             Err(quiche::Error::Done) => break,
