@@ -189,6 +189,14 @@
     <string name="theme_system">System</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
+    <string name="design_update_title">Design update</string>
+    <string name="design_update_desc">Fresh look, new animations, and your choice of accent color.</string>
+    <string name="accent_teal">Teal</string>
+    <string name="accent_blue">Blue</string>
+    <string name="accent_violet">Violet</string>
+    <string name="accent_orange">Orange</string>
+    <string name="accent_green">Green</string>
+    <string name="accent_pink">Pink</string>
     <string name="setting_language">Language</string>
     <string name="lang_system">System</string>
     <string name="lang_en">English</string>

@@ -66,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
+import com.gora.vpn.data.model.AccentColor
 import com.gora.vpn.data.model.AppLanguage
 import com.gora.vpn.data.model.AppSettings
 import com.gora.vpn.data.model.AppThemeMode
@@ -75,6 +76,7 @@ import com.gora.vpn.data.model.SplitTunnelMode
 import com.gora.vpn.data.model.TunnelEngine
 import com.gora.vpn.data.model.WarpAccount
 import com.gora.vpn.monetization.EntitlementState
+import com.gora.vpn.ui.components.AccentPicker
 import com.gora.vpn.ui.components.GoraActionRow
 import com.gora.vpn.ui.components.GoraCard
 import com.gora.vpn.ui.components.GoraDivider
@@ -120,6 +122,7 @@ fun SettingsScreen(
     onSetAutoWifi: (Boolean) -> Unit,
     onRequestBatteryExemption: () -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit,
+    onSetAccentColor: (AccentColor) -> Unit,
     onSetLanguage: (AppLanguage) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -483,6 +486,46 @@ fun SettingsScreen(
                                 )
                             }
                         }
+                    }
+                    CardDivider()
+                    // Design update — fresh look + accent color picker.
+                    // The new look is never named after anything else
+                    // in the UI; this section is only "Design update".
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = colors.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.design_update_title),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.onSurface
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.design_update_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant
+                        )
+                        AccentPicker(
+                            selected = settings.accentColor,
+                            onSelect = onSetAccentColor
+                        )
+                        Text(
+                            text = stringResource(settings.accentColor.labelRes),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.primary,
+                            modifier = Modifier.padding(start = 4.dp)
+                        )
                     }
                 }
             }

@@ -2,7 +2,6 @@ package com.gora.vpn.ui.screens
 
 import android.app.Activity
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,17 +22,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Radar
-import androidx.compose.material.icons.rounded.Router
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Radar
+import androidx.compose.material.icons.outlined.Router
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -67,6 +66,8 @@ import com.gora.vpn.data.model.EndpointEntry
 import com.gora.vpn.ui.ScanUiState
 import com.gora.vpn.ui.components.GoraCard
 import com.gora.vpn.ui.components.GoraIconTile
+import com.gora.vpn.ui.components.GoraScreenEnter
+import com.gora.vpn.ui.components.GoraScreenTitle
 import com.gora.vpn.ui.theme.JetBrainsMonoFontFamily
 import com.gora.vpn.ui.theme.LocalGoraColors
 import com.gora.vpn.ui.util.FormatUtils
@@ -95,43 +96,38 @@ fun ServersScreen(
     val activity = LocalActivity.current
     var customInput by rememberSaveable { mutableStateOf("") }
 
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 640.dp),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+    GoraScreenEnter {
+        Box(
+            modifier = modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter
         ) {
-            // Header + Scan All Button
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    if (onBack != null) {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier.testTag("servers_back_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = stringResource(R.string.action_back),
-                                tint = colors.onBackground
-                            )
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 640.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                // Header + Scan All Button
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        if (onBack != null) {
+                            IconButton(
+                                onClick = onBack,
+                                modifier = Modifier.testTag("servers_back_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                    contentDescription = stringResource(R.string.action_back),
+                                    tint = colors.onBackground
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(2.dp))
                         }
-                        Spacer(modifier = Modifier.width(2.dp))
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.servers_title),
-                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.onBackground
-                        )
                         val syncText = if (settings.remoteConfigSynced) {
                             stringResource(R.string.remote_config_synced)
                         } else {
@@ -143,328 +139,307 @@ fun ServersScreen(
                                 FormatUtils.formatTimeAgo(settings.lastScanTimeMs)
                             )
                         } else ""
-                        Text(
-                            text = syncText + lastScan,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                        GoraScreenTitle(
+                            title = stringResource(R.string.servers_title),
+                            subtitle = syncText + lastScan,
+                            modifier = Modifier.weight(1f)
                         )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = onScanAll,
-                        enabled = !scanState.isScanning,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.testTag("scan_endpoints_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Radar,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.scan_endpoints))
-                    }
-                }
-            }
-
-            // Live Scan Progress
-            item {
-                AnimatedVisibility(visible = scanState.isScanning) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        val progress = if (scanState.total > 0) {
-                            scanState.completed.toFloat() / scanState.total.toFloat()
-                        } else 0f
-                        LinearProgressIndicator(
-                            progress = { progress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(
-                                R.string.scanning_progress,
-                                scanState.completed,
-                                scanState.total
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.primary
-                        )
-                    }
-                }
-            }
-
-            // Honest Best-Effort Banner
-            item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.medium,
-                    color = colors.primaryContainer.copy(alpha = 0.45f),
-                    border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.3f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Info,
-                            contentDescription = null,
-                            tint = colors.primary,
-                            modifier = Modifier
-                                .padding(top = 2.dp)
-                                .size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = stringResource(R.string.servers_honest_banner_title),
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = colors.onSurface
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = stringResource(R.string.servers_honest_banner_body),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Rewarded Ad / Gora Pro Unlock Banner for Fastest Pool
-            if (!settings.isProActive) {
-                item {
-                    val unlocked = settings.isPremiumPoolUnlocked
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.large,
-                        color = if (unlocked) goraColors.connectedContainer else colors.surface,
-                        border = BorderStroke(
-                            1.dp,
-                            if (unlocked) goraColors.connected.copy(alpha = 0.5f) else goraColors.warning.copy(alpha = 0.5f)
-                        )
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = onScanAll,
+                            enabled = !scanState.isScanning,
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier.testTag("scan_endpoints_button")
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                GoraIconTile(
-                                    icon = if (unlocked) Icons.Rounded.AutoAwesome else Icons.Rounded.Bolt,
-                                    tint = if (unlocked) goraColors.connected else goraColors.warning,
-                                    containerColor = if (unlocked) {
-                                        goraColors.connected.copy(alpha = 0.2f)
-                                    } else {
-                                        goraColors.warningContainer
-                                    },
-                                    size = 40.dp,
-                                    iconSize = 22.dp
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column {
-                                    Text(
-                                        text = stringResource(R.string.endpoint_locked_title),
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = colors.onSurface
-                                    )
-                                    Text(
-                                        text = if (unlocked) {
-                                            stringResource(
-                                                R.string.endpoint_unlocked_timer,
-                                                FormatUtils.formatCountdown(premiumCountdownSeconds)
-                                            )
-                                        } else {
-                                            stringResource(R.string.endpoint_locked_desc)
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            if (!unlocked) {
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Button(
-                                    onClick = { activity?.let(onWatchRewardedAd) },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = goraColors.warning,
-                                        contentColor = colors.background
-                                    ),
-                                    shape = MaterialTheme.shapes.small,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                    modifier = Modifier.testTag("watch_ad_unlock_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.PlayArrow,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = if (isRewardedLoading) {
-                                            stringResource(R.string.unlock_ad_loading)
-                                        } else {
-                                            stringResource(R.string.watch_ad_unlock)
-                                        },
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Custom Endpoint Input Card
-            item {
-                GoraCard {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                imageVector = Icons.Rounded.Tune,
+                                imageVector = Icons.Outlined.Radar,
                                 contentDescription = null,
-                                tint = colors.primary,
                                 modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.custom_endpoint_title),
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = colors.onSurface
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = customInput,
-                                onValueChange = {
-                                    customInput = it
-                                    if (customEndpointError) onClearCustomError()
-                                },
-                                placeholder = {
-                                    Text(
-                                        text = stringResource(R.string.custom_endpoint_placeholder),
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                },
-                                isError = customEndpointError,
-                                supportingText = if (customEndpointError) {
-                                    { Text(stringResource(R.string.custom_endpoint_invalid)) }
-                                } else null,
-                                singleLine = true,
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                    fontFamily = JetBrainsMonoFontFamily
-                                ),
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Uri,
-                                    imeAction = ImeAction.Done
-                                ),
-                                keyboardActions = KeyboardActions(
-                                    onDone = {
-                                        if (onAddCustomEndpoint(customInput)) customInput = ""
-                                    }
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("custom_endpoint_input")
-                            )
-                            Button(
-                                onClick = {
-                                    if (onAddCustomEndpoint(customInput)) customInput = ""
-                                },
-                                shape = MaterialTheme.shapes.small,
-                                modifier = Modifier
-                                    .height(54.dp)
-                                    .testTag("custom_endpoint_apply_button")
-                            ) {
-                                Text(stringResource(R.string.custom_endpoint_apply))
-                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.scan_endpoints))
                         }
                     }
                 }
-            }
 
-            // Auto (Fastest) Selector Card
-            item {
-                val isSelected = settings.selectedEndpoint == AppSettings.AUTO_ENDPOINT
-                GoraCard(
-                    modifier = Modifier.testTag("endpoint_auto_card"),
-                    selected = isSelected,
-                    onClick = onSelectAuto
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                // Live Scan Progress
+                item {
+                    AnimatedVisibility(visible = scanState.isScanning) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            val progress = if (scanState.total > 0) {
+                                scanState.completed.toFloat() / scanState.total.toFloat()
+                            } else 0f
+                            LinearProgressIndicator(
+                                progress = { progress },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = stringResource(
+                                    R.string.scanning_progress,
+                                    scanState.completed,
+                                    scanState.total
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.primary
+                            )
+                        }
+                    }
+                }
+
+                // Honest Best-Effort Banner
+                item {
+                    GoraCard {
+                        Row(
+                            modifier = Modifier.padding(20.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
                             GoraIconTile(
-                                icon = Icons.Rounded.AutoAwesome,
-                                tint = colors.primary,
-                                size = 40.dp,
-                                iconSize = 20.dp
+                                icon = Icons.Outlined.Info,
+                                tint = colors.primary
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = stringResource(R.string.endpoint_auto_best),
-                                    style = MaterialTheme.typography.titleMedium,
+                                    text = stringResource(R.string.servers_honest_banner_title),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = colors.onSurface
                                 )
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = stringResource(R.string.endpoint_never_scanned),
+                                    text = stringResource(R.string.servers_honest_banner_body),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant
                                 )
                             }
                         }
-                        if (isSelected) {
-                            Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = null,
-                                tint = colors.primary,
-                                modifier = Modifier.size(22.dp)
-                            )
+                    }
+                }
+
+                // Rewarded Ad / Gora Pro Unlock Banner for Fastest Pool
+                if (!settings.isProActive) {
+                    item {
+                        val unlocked = settings.isPremiumPoolUnlocked
+                        GoraCard(selected = unlocked) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    GoraIconTile(
+                                        icon = if (unlocked) Icons.Outlined.AutoAwesome else Icons.Outlined.Bolt,
+                                        tint = if (unlocked) goraColors.connected else goraColors.warning,
+                                        containerColor = if (unlocked) {
+                                            goraColors.connected.copy(alpha = 0.2f)
+                                        } else {
+                                            goraColors.warningContainer
+                                        },
+                                        size = 40.dp,
+                                        iconSize = 22.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column {
+                                        Text(
+                                            text = stringResource(R.string.endpoint_locked_title),
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = colors.onSurface
+                                        )
+                                        Text(
+                                            text = if (unlocked) {
+                                                stringResource(
+                                                    R.string.endpoint_unlocked_timer,
+                                                    FormatUtils.formatCountdown(premiumCountdownSeconds)
+                                                )
+                                            } else {
+                                                stringResource(R.string.endpoint_locked_desc)
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                if (!unlocked) {
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Button(
+                                        onClick = { activity?.let(onWatchRewardedAd) },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = goraColors.warning,
+                                            contentColor = colors.background
+                                        ),
+                                        shape = MaterialTheme.shapes.small,
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                        modifier = Modifier.testTag("watch_ad_unlock_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.PlayArrow,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = if (isRewardedLoading) {
+                                                stringResource(R.string.unlock_ad_loading)
+                                            } else {
+                                                stringResource(R.string.watch_ad_unlock)
+                                            },
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
+
+                // Custom Endpoint Input Card
+                item {
+                    GoraCard {
+                        Column(modifier = Modifier.padding(20.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                GoraIconTile(
+                                    icon = Icons.Outlined.Tune,
+                                    tint = colors.primary
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(
+                                    text = stringResource(R.string.custom_endpoint_title),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.onSurface
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = customInput,
+                                    onValueChange = {
+                                        customInput = it
+                                        if (customEndpointError) onClearCustomError()
+                                    },
+                                    placeholder = {
+                                        Text(
+                                            text = stringResource(R.string.custom_endpoint_placeholder),
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    },
+                                    isError = customEndpointError,
+                                    supportingText = if (customEndpointError) {
+                                        { Text(stringResource(R.string.custom_endpoint_invalid)) }
+                                    } else null,
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                        fontFamily = JetBrainsMonoFontFamily
+                                    ),
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Uri,
+                                        imeAction = ImeAction.Done
+                                    ),
+                                    keyboardActions = KeyboardActions(
+                                        onDone = {
+                                            if (onAddCustomEndpoint(customInput)) customInput = ""
+                                        }
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("custom_endpoint_input")
+                                )
+                                Button(
+                                    onClick = {
+                                        if (onAddCustomEndpoint(customInput)) customInput = ""
+                                    },
+                                    shape = MaterialTheme.shapes.small,
+                                    modifier = Modifier
+                                        .height(54.dp)
+                                        .testTag("custom_endpoint_apply_button")
+                                ) {
+                                    Text(stringResource(R.string.custom_endpoint_apply))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Auto (Fastest) Selector Card
+                item {
+                    val isSelected = settings.selectedEndpoint == AppSettings.AUTO_ENDPOINT
+                    GoraCard(
+                        modifier = Modifier.testTag("endpoint_auto_card"),
+                        selected = isSelected,
+                        onClick = onSelectAuto
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                GoraIconTile(
+                                    icon = Icons.Outlined.AutoAwesome,
+                                    tint = colors.primary,
+                                    size = 40.dp,
+                                    iconSize = 20.dp
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = stringResource(R.string.endpoint_auto_best),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.onSurface
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.endpoint_never_scanned),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CheckCircle,
+                                    contentDescription = null,
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Sorted Endpoint List + Mid-list Native Ad for free users
+                itemsIndexed(
+                    items = endpoints,
+                    key = { _, item -> item.address }
+                ) { index, endpoint ->
+                    val locked = endpoint.isPremium && !settings.isPremiumPoolUnlocked
+                    val isSelected = settings.selectedEndpoint == endpoint.address
+
+                    EndpointRowCard(
+                        endpoint = endpoint,
+                        isSelected = isSelected,
+                        isLocked = locked,
+                        onClick = { onSelectEndpoint(endpoint) },
+                        onRemove = if (endpoint.isCustom) {
+                            { onRemoveCustomEndpoint(endpoint.address) }
+                        } else null
+                    )
+                }
+
+                item { Spacer(modifier = Modifier.height(96.dp)) }
             }
-
-            // Sorted Endpoint List + Mid-list Native Ad for free users
-            itemsIndexed(
-                items = endpoints,
-                key = { _, item -> item.address }
-            ) { index, endpoint ->
-                val locked = endpoint.isPremium && !settings.isPremiumPoolUnlocked
-                val isSelected = settings.selectedEndpoint == endpoint.address
-
-                EndpointRowCard(
-                    endpoint = endpoint,
-                    isSelected = isSelected,
-                    isLocked = locked,
-                    onClick = { onSelectEndpoint(endpoint) },
-                    onRemove = if (endpoint.isCustom) {
-                        { onRemoveCustomEndpoint(endpoint.address) }
-                    } else null
-                )
-            }
-
-            item { Spacer(modifier = Modifier.height(96.dp)) }
         }
     }
 }
@@ -505,7 +480,7 @@ private fun EndpointRowCard(
                 modifier = Modifier.weight(1f)
             ) {
                 GoraIconTile(
-                    icon = if (isLocked) Icons.Rounded.Lock else Icons.Rounded.Router,
+                    icon = if (isLocked) Icons.Outlined.Lock else Icons.Outlined.Router,
                     tint = when {
                         isLocked -> goraColors.warning
                         isSelected -> colors.primary
@@ -575,7 +550,7 @@ private fun EndpointRowCard(
                 if (onRemove != null) {
                     IconButton(onClick = onRemove) {
                         Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
+                            imageVector = Icons.Outlined.DeleteOutline,
                             contentDescription = "Remove custom endpoint",
                             tint = colors.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
@@ -584,7 +559,7 @@ private fun EndpointRowCard(
                 } else if (isSelected) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
+                        imageVector = Icons.Outlined.CheckCircle,
                         contentDescription = null,
                         tint = colors.primary,
                         modifier = Modifier.size(20.dp)

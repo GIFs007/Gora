@@ -42,8 +42,9 @@ import com.gora.vpn.data.model.VpnStats
 import com.gora.vpn.data.model.WarpAccount
 import com.gora.vpn.ui.theme.JetBrainsMonoFontFamily
 import com.gora.vpn.ui.components.GoraCard
-import com.gora.vpn.ui.theme.LocalGoraColors
+import com.gora.vpn.ui.components.GoraScreenEnter
 import com.gora.vpn.ui.components.GoraTopBar
+import com.gora.vpn.ui.theme.LocalGoraColors
 import com.gora.vpn.vpn.DiagnosticLogEntry
 
 /**
@@ -82,14 +83,15 @@ fun DiagnosticsScreen(
             )
         }
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 20.dp, vertical = 16.dp)
-                .widthIn(max = 640.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
+        GoraScreenEnter {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .widthIn(max = 640.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
             // State summary header
             item {
                 GoraCard {
@@ -183,28 +185,39 @@ fun DiagnosticsScreen(
             }
 
             item { Spacer(modifier = Modifier.height(24.dp)) }
+            }
         }
     }
 }
 
 @Composable
 private fun SummaryRow(label: String, value: String, last: Boolean = false) {
+    // Long values (e.g. "Registered (device acfdbd25…)") must never
+    // collide with the label: the label takes its own space, the value
+    // gets the rest, wraps to two lines and ellipsizes.
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 5.dp),
+            .padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.Top
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .padding(end = 12.dp, top = 2.dp)
         )
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
     }
     if (!last) {

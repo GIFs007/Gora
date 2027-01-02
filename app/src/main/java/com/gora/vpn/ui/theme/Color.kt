@@ -35,3 +35,73 @@ val GoraMutedInk = Color(0xFF64748B)
 val GoraRedLight = Color(0xFFDC2626)
 val GoraRedLightContainer = Color(0xFFFEE2E2)
 val GoraUplinkBlueLight = Color(0xFF2563EB)
+
+// ---------------------------------------------------------------------------
+// Accent colors (Design update) — one accent drives the whole app theme.
+// Teal is the original default. Each accent defines its primary, its
+// container, and its deep on-container shade for both dark and light.
+// ---------------------------------------------------------------------------
+
+/** One accent choice: primary + container + deep on-container, per theme. */
+data class GoraAccentColors(
+    val primaryDark: Color,
+    val primaryLight: Color,
+    val containerDark: Color,
+    val containerLight: Color,
+    val onContainerDark: Color,
+    val onContainerLight: Color
+)
+
+val GoraAccentTeal = GoraAccentColors(
+    primaryDark = Color(0xFF2DD4BF),
+    primaryLight = Color(0xFF0D9488),
+    containerDark = Color(0xFF112B28),
+    containerLight = Color(0xFFCCFBF1),
+    onContainerDark = Color(0xFF2DD4BF),
+    onContainerLight = Color(0xFF115E59)
+)
+
+val GoraAccentBlue = GoraAccentColors(
+    primaryDark = Color(0xFF60A5FA),
+    primaryLight = Color(0xFF2563EB),
+    containerDark = Color(0xFF0F2038),
+    containerLight = Color(0xFFDBEAFE),
+    onContainerDark = Color(0xFF60A5FA),
+    onContainerLight = Color(0xFF1E40AF)
+)
+
+val GoraAccentViolet = GoraAccentColors(
+    primaryDark = Color(0xFFA78BFA),
+    primaryLight = Color(0xFF7C3AED),
+    containerDark = Color(0xFF221740),
+    containerLight = Color(0xFFEDE9FE),
+    onContainerDark = Color(0xFFA78BFA),
+    onContainerLight = Color(0xFF5B21B6)
+)
+
+val GoraAccentOrange = GoraAccentColors(
+    primaryDark = Color(0xFFFB923C),
+    primaryLight = Color(0xFFEA580C),
+    containerDark = Color(0xFF2E1A0C),
+    containerLight = Color(0xFFFFEDD5),
+    onContainerDark = Color(0xFFFB923C),
+    onContainerLight = Color(0xFF9A3412)
+)
+
+val GoraAccentGreen = GoraAccentColors(
+    primaryDark = Color(0xFF4ADE80),
+    primaryLight = Color(0xFF16A34A),
+    containerDark = Color(0xFF0F2A1A),
+    containerLight = Color(0xFFDCFCE7),
+    onContainerDark = Color(0xFF4ADE80),
+    onContainerLight = Color(0xFF166534)
+)
+
+val GoraAccentPink = GoraAccentColors(
+    primaryDark = Color(0xFFF472B6),
+    primaryLight = Color(0xFFDB2777),
+    containerDark = Color(0xFF331427),
+    containerLight = Color(0xFFFCE7F3),
+    onContainerDark = Color(0xFFF472B6),
+    onContainerLight = Color(0xFF9D174D)
+)

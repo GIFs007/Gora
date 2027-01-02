@@ -12,6 +12,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.gora.vpn.data.model.AccentColor
 import com.gora.vpn.data.model.AppThemeMode
 
 @Immutable
@@ -37,11 +38,17 @@ val LocalGoraColors = staticCompositionLocalOf {
     )
 }
 
-private val GoraDarkColorScheme = darkColorScheme(
-    primary = GoraTealDark,
+/**
+ * Design-update color system: one user-chosen accent drives the whole
+ * app. Teal is the original default; every other accent re-themes
+ * primary / primaryContainer / onPrimaryContainer and the connected
+ * state at once — no other palette changes.
+ */
+private fun darkColorSchemeFor(accent: GoraAccentColors) = darkColorScheme(
+    primary = accent.primaryDark,
     onPrimary = GoraObsidianBg,
-    primaryContainer = GoraTealDarkContainer,
-    onPrimaryContainer = GoraTealDark,
+    primaryContainer = accent.containerDark,
+    onPrimaryContainer = accent.onContainerDark,
     secondary = GoraSolarAmber,
     onSecondary = GoraObsidianBg,
     secondaryContainer = GoraSolarAmberContainer,
@@ -58,6 +65,7 @@ private val GoraDarkColorScheme = darkColorScheme(
     surfaceContainerLow = GoraGraphiteSurface,
     surfaceContainer = GoraSlateElevated,
     surfaceContainerHigh = GoraSlateHigh,
+    surfaceContainerHighest = Color(0xFF2A2F3A),
     outline = GoraHairlineDark,
     outlineVariant = GoraHairlineDark.copy(alpha = 0.7f),
     error = GoraCrimson,
@@ -66,11 +74,11 @@ private val GoraDarkColorScheme = darkColorScheme(
     onErrorContainer = GoraCrimson
 )
 
-private val GoraLightColorScheme = lightColorScheme(
-    primary = GoraTealLight,
+private fun lightColorSchemeFor(accent: GoraAccentColors) = lightColorScheme(
+    primary = accent.primaryLight,
     onPrimary = Color.White,
-    primaryContainer = GoraTealLightContainer,
-    onPrimaryContainer = Color(0xFF115E59),
+    primaryContainer = accent.containerLight,
+    onPrimaryContainer = accent.onContainerLight,
     secondary = GoraBurntAmber,
     onSecondary = Color.White,
     secondaryContainer = GoraBurntAmberContainer,
@@ -87,6 +95,7 @@ private val GoraLightColorScheme = lightColorScheme(
     surfaceContainerLow = Color(0xFFFAFBFC),
     surfaceContainer = GoraStoneElevated,
     surfaceContainerHigh = Color(0xFFE2E6EC),
+    surfaceContainerHighest = Color(0xFFD3D9E1),
     outline = GoraHairlineLight,
     outlineVariant = GoraHairlineLight.copy(alpha = 0.75f),
     error = GoraRedLight,
@@ -96,29 +105,30 @@ private val GoraLightColorScheme = lightColorScheme(
 )
 
 /**
- * Muse-style design tokens — one scale for every screen.
+ * Design tokens — one scale for every screen.
  *
- * Spacing: generous, consistent gutters (20dp screen edge, 16dp between
- * sections, 16dp inside cards). Radii: soft and calm (12dp small controls,
- * 16dp buttons/rows, 20dp cards, 28dp hero cards and sheets). All screens
- * and shared components read these tokens instead of inventing values.
+ * Spacing: roomy, consistent gutters (20dp screen edge, 20dp between
+ * sections, 16dp inside cards). Radii: bold and soft (14dp small
+ * controls, 18dp buttons/rows, 24dp cards, 32dp hero cards and
+ * sheets). All screens and shared components read these tokens
+ * instead of inventing values.
  */
 object GoraSpacing {
     val screenHorizontal = 20.dp
     val screenVertical = 16.dp
-    val sectionGap = 16.dp
+    val sectionGap = 20.dp
     val cardPadding = 16.dp
-    val rowPaddingVertical = 12.dp
+    val rowPaddingVertical = 14.dp
     val iconGap = 12.dp
     val chipGap = 8.dp
     val dividerInset = 16.dp
 }
 
 object GoraRadii {
-    val small = 12.dp
-    val medium = 16.dp
-    val large = 20.dp
-    val extraLarge = 28.dp
+    val small = 14.dp
+    val medium = 18.dp
+    val large = 24.dp
+    val extraLarge = 32.dp
 }
 
 private val GoraShapes = Shapes(
@@ -131,6 +141,7 @@ private val GoraShapes = Shapes(
 @Composable
 fun GoraTheme(
     themeMode: AppThemeMode = AppThemeMode.DARK,
+    accent: AccentColor = AccentColor.TEAL,
     content: @Composable () -> Unit
 ) {
     val isDark = when (themeMode) {
@@ -139,24 +150,32 @@ fun GoraTheme(
         AppThemeMode.LIGHT -> false
     }
 
-    val colorScheme = if (isDark) GoraDarkColorScheme else GoraLightColorScheme
+    val accentColors = when (accent) {
+        AccentColor.TEAL -> GoraAccentTeal
+        AccentColor.BLUE -> GoraAccentBlue
+        AccentColor.VIOLET -> GoraAccentViolet
+        AccentColor.ORANGE -> GoraAccentOrange
+        AccentColor.GREEN -> GoraAccentGreen
+        AccentColor.PINK -> GoraAccentPink
+    }
+    val colorScheme = if (isDark) darkColorSchemeFor(accentColors) else lightColorSchemeFor(accentColors)
     val extended = if (isDark) {
         GoraExtendedColors(
-            connected = GoraTealDark,
-            connectedContainer = GoraTealDarkContainer,
+            connected = accentColors.primaryDark,
+            connectedContainer = accentColors.containerDark,
             warning = GoraSolarAmber,
             warningContainer = GoraSolarAmberContainer,
-            accentGlow = GoraTealDark,
+            accentGlow = accentColors.primaryDark,
             cardBorder = GoraHairlineDark,
             uplinkSeries = GoraUplinkBlue
         )
     } else {
         GoraExtendedColors(
-            connected = GoraTealLight,
-            connectedContainer = GoraTealLightContainer,
+            connected = accentColors.primaryLight,
+            connectedContainer = accentColors.containerLight,
             warning = GoraBurntAmber,
             warningContainer = GoraBurntAmberContainer,
-            accentGlow = GoraTealLight,
+            accentGlow = accentColors.primaryLight,
             cardBorder = GoraHairlineLight,
             uplinkSeries = GoraUplinkBlueLight
         )

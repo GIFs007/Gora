@@ -189,6 +189,14 @@
     <string name="theme_system">စနစ်</string>
     <string name="theme_dark">အမှောင်</string>
     <string name="theme_light">အလင်း</string>
+    <string name="design_update_title">ဒီဇိုင်းအသစ်</string>
+    <string name="design_update_desc">ပုံစံအသစ်၊ လှုပ်ရှားမှုအသစ်တွေနဲ့ ကိုယ်ကြိုက်တဲ့ အရောင်ကို ရွေးနိုင်ပါတယ်။</string>
+    <string name="accent_teal">စိမ်းပြာ</string>
+    <string name="accent_blue">အပြာ</string>
+    <string name="accent_violet">ခရမ်း</string>
+    <string name="accent_orange">လိမ္မော်</string>
+    <string name="accent_green">အစိမ်း</string>
+    <string name="accent_pink">ပန်းရောင်</string>
     <string name="setting_language">ဘာသာစကား</string>
     <string name="lang_system">စနစ်</string>
     <string name="lang_en">English</string>

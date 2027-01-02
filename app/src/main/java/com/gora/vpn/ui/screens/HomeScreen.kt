@@ -1,5 +1,6 @@
 package com.gora.vpn.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -7,6 +8,11 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Block
@@ -129,7 +136,7 @@ fun HomeScreen(
         connectionState is VpnConnectionState.Reconnecting ||
         connectionState is VpnConnectionState.Disconnecting
 
-    // Connection progress steps (Muse-style): derived only from state
+    // Connection progress steps: derived only from state
     // the app already has — connectionState, the diagnostics log, and
     // the connectivity check. Shown while connecting and kept on error
     // so the user sees where it stopped; hidden once connected or idle.
@@ -226,18 +233,35 @@ fun HomeScreen(
                     is VpnConnectionState.Error -> stringResource(R.string.status_error)
                 }
 
-                Text(
-                    text = statusLabel,
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = (-0.5).sp
-                    ),
-                    color = when {
-                        isConnected -> goraColors.connected
-                        connectionState is VpnConnectionState.Error -> colors.error
-                        else -> colors.onBackground
+                AnimatedContent(
+                    targetState = statusLabel,
+                    label = "statusLabel",
+                    transitionSpec = {
+                        (fadeIn(animationSpec = tween(250)) +
+                            slideInVertically(
+                                animationSpec = tween(250),
+                                initialOffsetY = { it / 4 }
+                            )) togetherWith
+                            (fadeOut(animationSpec = tween(180)) +
+                                slideOutVertically(
+                                    animationSpec = tween(180),
+                                    targetOffsetY = { -it / 4 }
+                                ))
                     }
-                )
+                ) { label ->
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = (-0.5).sp
+                        ),
+                        color = when {
+                            isConnected -> goraColors.connected
+                            connectionState is VpnConnectionState.Error -> colors.error
+                            else -> colors.onBackground
+                        }
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(4.dp))
 
@@ -658,9 +682,9 @@ private fun MinimalTopHeader(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = stringResource(R.string.app_name).lowercase(),
-                style = MaterialTheme.typography.headlineSmall.copy(
+                style = MaterialTheme.typography.headlineMedium.copy(
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.2.sp
+                    letterSpacing = 0.5.sp
                 ),
                 color = colors.onBackground
             )
@@ -691,8 +715,7 @@ private fun MinimalTopHeader(
         }
         Surface(
             shape = RoundedCornerShape(50),
-            color = colors.surface,
-            border = BorderStroke(1.dp, goraColors.cardBorder)
+            color = colors.surfaceContainerHigh
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -754,8 +777,14 @@ private fun CircularPowerButton(
         contentAlignment = Alignment.Center,
         modifier = Modifier.size(containerSize)
     ) {
-        // Compose infinite halo ONLY when active or connecting (zero idle GPU/CPU overhead)
+        // Compose infinite halos ONLY when active or connecting (zero idle GPU/CPU overhead).
+        // Two rings at different speeds give the button a living, breathing glow.
         if (isConnected || isBusy) {
+            ActiveHaloRing(
+                color = accentColor,
+                size = buttonSize + 34.dp,
+                fast = isBusy
+            )
             ActiveHaloRing(
                 color = accentColor,
                 size = buttonSize + 18.dp,
@@ -774,24 +803,44 @@ private fun CircularPowerButton(
             border = BorderStroke(
                 width = if (isConnected || isBusy) 2.dp else 1.25.dp,
                 color = if (isConnected || isBusy || isError) accentColor.copy(alpha = 0.85f) else goraColors.cardBorder
-            )
+            ),
+            shadowElevation = if (isConnected || isBusy) 12.dp else 4.dp
         ) {
             Box(contentAlignment = Alignment.Center) {
-                if (isBusy) {
-                    CircularProgressIndicator(
-                        strokeWidth = 2.5.dp,
-                        modifier = Modifier.size(52.dp),
-                        color = accentColor
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.PowerSettingsNew,
-                        contentDescription = stringResource(
-                            if (isActive) R.string.tap_to_disconnect else R.string.tap_to_connect
-                        ),
-                        tint = if (isConnected) goraColors.connected else colors.onSurface,
-                        modifier = Modifier.size(50.dp)
-                    )
+                AnimatedContent(
+                    targetState = when {
+                        isBusy -> "busy"
+                        isConnected -> "connected"
+                        isError -> "error"
+                        else -> "idle"
+                    },
+                    label = "powerIcon",
+                    transitionSpec = {
+                        fadeIn(animationSpec = tween(220)) togetherWith
+                            fadeOut(animationSpec = tween(180))
+                    }
+                ) { state ->
+                    when (state) {
+                        "busy" -> CircularProgressIndicator(
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(52.dp),
+                            color = accentColor
+                        )
+                        "connected" -> Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = stringResource(R.string.tap_to_disconnect),
+                            tint = goraColors.connected,
+                            modifier = Modifier.size(56.dp)
+                        )
+                        else -> Icon(
+                            imageVector = Icons.Rounded.PowerSettingsNew,
+                            contentDescription = stringResource(
+                                if (isActive) R.string.tap_to_disconnect else R.string.tap_to_connect
+                            ),
+                            tint = if (state == "error") colors.error else colors.onSurface,
+                            modifier = Modifier.size(50.dp)
+                        )
+                    }
                 }
             }
         }
@@ -859,17 +908,21 @@ private fun MinimalModeChip(
     val colors = MaterialTheme.colorScheme
     val goraColors = LocalGoraColors.current
 
+    val chipColor by animateColorAsState(
+        targetValue = if (active) colors.primary else colors.surfaceContainerHigh,
+        animationSpec = tween(250),
+        label = "modeChipFill"
+    )
+    val contentColor = if (active) colors.onPrimary else colors.onSurfaceVariant
+
     Surface(
         modifier = modifier
-            .height(50.dp)
+            .height(56.dp)
             .clip(MaterialTheme.shapes.medium)
             .clickable(onClick = onClick),
         shape = MaterialTheme.shapes.medium,
-        color = if (active) colors.primaryContainer else colors.surface,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (active) colors.primary.copy(alpha = 0.55f) else goraColors.cardBorder
-        )
+        color = chipColor,
+        shadowElevation = if (active) 4.dp else 0.dp
     ) {
         Column(
             modifier = Modifier
@@ -881,17 +934,17 @@ private fun MinimalModeChip(
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = if (active) colors.primary else colors.onSurfaceVariant,
-                modifier = Modifier.size(16.dp)
+                tint = contentColor,
+                modifier = Modifier.size(18.dp)
             )
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
                 ),
-                color = if (active) colors.primary else colors.onSurfaceVariant,
+                color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

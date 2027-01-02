@@ -1,6 +1,8 @@
 package com.gora.vpn.ui.components
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -13,16 +15,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -151,28 +152,26 @@ fun deriveConnectionSteps(
 }
 
 /**
- * Muse-style progress card: one quiet card, five short rows, a small
- * status dot per step. Same surface, hairline border, teal accent and
- * typography as the rest of Home — no new palette, no extra clutter.
- * Shown while connecting; kept on error so the user sees where it
- * stopped; hidden once connected or idle (the status label covers
- * those cases).
+ * Design-update progress card: one tonal card, five roomy rows, a
+ * large status dot per step. Dots, connectors and labels all animate
+ * (color crossfade, icon swap, connector fill) as the connection
+ * moves through the steps — the same 5 steps and behavior as before,
+ * restyled to the new language. Shown while connecting; kept on
+ * error so the user sees where it stopped; hidden once connected or
+ * idle (the status label covers those cases).
  */
 @Composable
 fun ConnectionStepsCard(
     steps: List<ConnectionStep>,
     modifier: Modifier = Modifier
 ) {
-    val colors = MaterialTheme.colorScheme
-    val goraColors = LocalGoraColors.current
-
     GoraCard(
         modifier = modifier.testTag("connection_steps_card")
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .padding(horizontal = 18.dp, vertical = 16.dp)
         ) {
             steps.forEachIndexed { index, step ->
                 ConnectionStepRow(
@@ -194,6 +193,43 @@ private fun ConnectionStepRow(
     val colors = MaterialTheme.colorScheme
     val goraColors = LocalGoraColors.current
 
+    val dotFill by animateColorAsState(
+        targetValue = when (status) {
+            ConnectionStepStatus.DONE -> goraColors.connected
+            ConnectionStepStatus.FAILED -> colors.error
+            ConnectionStepStatus.ACTIVE -> colors.primaryContainer
+            ConnectionStepStatus.PENDING -> colors.surfaceContainerHigh
+        },
+        animationSpec = tween(300),
+        label = "stepDotFill"
+    )
+    val dotBorder by animateColorAsState(
+        targetValue = when (status) {
+            ConnectionStepStatus.DONE -> goraColors.connected
+            ConnectionStepStatus.FAILED -> colors.error
+            ConnectionStepStatus.ACTIVE -> colors.primary
+            ConnectionStepStatus.PENDING -> goraColors.cardBorder
+        },
+        animationSpec = tween(300),
+        label = "stepDotBorder"
+    )
+    val connectorColor by animateColorAsState(
+        targetValue = if (status == ConnectionStepStatus.DONE) goraColors.connected
+        else goraColors.cardBorder,
+        animationSpec = tween(300),
+        label = "stepConnector"
+    )
+    val labelColor by animateColorAsState(
+        targetValue = when (status) {
+            ConnectionStepStatus.DONE -> colors.onSurface
+            ConnectionStepStatus.ACTIVE -> colors.onSurface
+            ConnectionStepStatus.FAILED -> colors.error
+            ConnectionStepStatus.PENDING -> colors.onSurfaceVariant.copy(alpha = 0.55f)
+        },
+        animationSpec = tween(300),
+        label = "stepLabel"
+    )
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top
@@ -201,59 +237,49 @@ private fun ConnectionStepRow(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 modifier = Modifier
-                    .size(20.dp)
+                    .size(26.dp)
                     .clip(CircleShape)
-                    .background(
-                        when (status) {
-                            ConnectionStepStatus.DONE -> goraColors.connected
-                            ConnectionStepStatus.FAILED -> colors.error
-                            else -> colors.surface
-                        }
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = when (status) {
-                            ConnectionStepStatus.DONE -> goraColors.connected
-                            ConnectionStepStatus.FAILED -> colors.error
-                            ConnectionStepStatus.ACTIVE -> colors.primary
-                            ConnectionStepStatus.PENDING -> goraColors.cardBorder
-                        },
-                        shape = CircleShape
-                    ),
+                    .background(dotFill)
+                    .border(width = 1.5.dp, color = dotBorder, shape = CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                when (status) {
-                    ConnectionStepStatus.DONE -> Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = null,
-                        tint = colors.onPrimary,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    ConnectionStepStatus.FAILED -> Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = null,
-                        tint = colors.onError,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    ConnectionStepStatus.ACTIVE -> CircularProgressIndicator(
-                        strokeWidth = 2.dp,
-                        color = colors.primary,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    ConnectionStepStatus.PENDING -> {}
+                AnimatedContent(
+                    targetState = status,
+                    label = "stepIcon"
+                ) { current ->
+                    when (current) {
+                        ConnectionStepStatus.DONE -> Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = colors.onPrimary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        ConnectionStepStatus.FAILED -> Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = null,
+                            tint = colors.onError,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        ConnectionStepStatus.ACTIVE -> CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            color = colors.primary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        ConnectionStepStatus.PENDING -> {}
+                    }
                 }
             }
             if (!isLast) {
                 Box(
                     modifier = Modifier
-                        .width(1.dp)
-                        .height(10.dp)
-                        .background(goraColors.cardBorder)
+                        .width(2.dp)
+                        .height(12.dp)
+                        .background(connectorColor, shape = CircleShape)
                 )
             }
         }
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(14.dp))
 
         Text(
             text = label,
@@ -264,13 +290,9 @@ private fun ConnectionStepRow(
                     else -> FontWeight.Normal
                 }
             ),
-            color = when (status) {
-                ConnectionStepStatus.DONE -> colors.onSurface
-                ConnectionStepStatus.ACTIVE -> colors.onSurface
-                ConnectionStepStatus.FAILED -> colors.error
-                ConnectionStepStatus.PENDING -> colors.onSurfaceVariant.copy(alpha = 0.55f)
-            },
-            maxLines = 1
+            color = labelColor,
+            maxLines = 1,
+            modifier = Modifier.padding(top = 3.dp)
         )
     }
 }

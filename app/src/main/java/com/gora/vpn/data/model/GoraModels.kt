@@ -181,6 +181,24 @@ enum class AppThemeMode(val id: String, @StringRes val labelRes: Int) {
     }
 }
 
+/**
+ * Accent color (Design update). TEAL is the original default. The
+ * accent drives primary / primaryContainer across the whole theme
+ * (see GoraTheme) and is persisted in DataStore like themeMode.
+ */
+enum class AccentColor(val id: String, @StringRes val labelRes: Int) {
+    TEAL("teal", R.string.accent_teal),
+    BLUE("blue", R.string.accent_blue),
+    VIOLET("violet", R.string.accent_violet),
+    ORANGE("orange", R.string.accent_orange),
+    GREEN("green", R.string.accent_green),
+    PINK("pink", R.string.accent_pink);
+
+    companion object {
+        fun fromId(id: String?): AccentColor = entries.firstOrNull { it.id == id } ?: TEAL
+    }
+}
+
 enum class AppLanguage(val tag: String, @StringRes val labelRes: Int) {
     SYSTEM("", R.string.lang_system),
     EN("en", R.string.lang_en),
@@ -377,6 +395,7 @@ data class AppSettings(
     val autoConnectUntrustedWifi: Boolean = false,
     val selectedEndpoint: String = AUTO_ENDPOINT,
     val themeMode: AppThemeMode = AppThemeMode.DARK,
+    val accentColor: AccentColor = AccentColor.TEAL,
     val language: AppLanguage = AppLanguage.SYSTEM,
     val premiumUnlockUntilMs: Long = 0L,
     val isProActive: Boolean = false,

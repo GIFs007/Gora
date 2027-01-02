@@ -2,7 +2,6 @@ package com.gora.vpn.ui.components
 
 import android.widget.Button
 import android.widget.TextView
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,10 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,7 +30,6 @@ import com.google.android.gms.ads.AdView
 import com.google.android.gms.ads.nativead.NativeAd
 import com.google.android.gms.ads.nativead.NativeAdView
 import com.gora.vpn.monetization.AdMobManager
-import com.gora.vpn.ui.theme.LocalGoraColors
 
 /**
  * AdMob Banner placed on the Settings screen for free-tier users.
@@ -44,12 +40,10 @@ fun AdMobBannerSlot(
     modifier: Modifier = Modifier
 ) {
     if (LocalInspectionMode.current) {
-        Surface(
+        GoraCard(
             modifier = modifier
                 .fillMaxWidth()
-                .height(50.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = MaterialTheme.shapes.small
+                .height(50.dp)
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 12.dp),
@@ -66,12 +60,7 @@ fun AdMobBannerSlot(
         return
     }
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        shape = MaterialTheme.shapes.small,
-        border = BorderStroke(1.dp, LocalGoraColors.current.cardBorder)
-    ) {
+    GoraCard(modifier = modifier) {
         AndroidView(
             modifier = Modifier
                 .fillMaxWidth()
@@ -98,19 +87,11 @@ fun NativeAdCard(
 ) {
     if (nativeAd == null) return
 
-    val colors = MaterialTheme.colorScheme
-    val goraColors = LocalGoraColors.current
-
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = colors.surface,
-        border = BorderStroke(1.dp, goraColors.cardBorder)
-    ) {
+    GoraCard(modifier = modifier) {
         AndroidView(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(20.dp),
             factory = { ctx ->
                 val container = android.widget.LinearLayout(ctx).apply {
                     orientation = android.widget.LinearLayout.VERTICAL

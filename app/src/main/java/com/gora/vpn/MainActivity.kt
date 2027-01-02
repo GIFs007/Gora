@@ -16,7 +16,18 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -46,7 +57,6 @@ import androidx.compose.material.icons.rounded.AltRoute
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -69,6 +79,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -84,6 +95,7 @@ import com.gora.vpn.data.model.AppLanguage
 import com.gora.vpn.monetization.AppConfig
 import com.gora.vpn.ui.GoraViewModel
 import com.gora.vpn.ui.UiFeedback
+import com.gora.vpn.ui.components.GoraScreenEnter
 import com.gora.vpn.ui.screens.AboutScreen
 import com.gora.vpn.ui.screens.AccountsScreen
 import com.gora.vpn.ui.screens.DiagnosticsScreen
@@ -152,7 +164,7 @@ class MainActivity : ComponentActivity() {
             }
 
             CompositionLocalProvider(LocalContext provides localizedContext) {
-                GoraTheme(themeMode = settings.themeMode) {
+                GoraTheme(themeMode = settings.themeMode, accent = settings.accentColor) {
                     GoraRootApp(
                         activity = this@MainActivity,
                         viewModel = viewModel,
@@ -352,86 +364,98 @@ private fun GoraRootApp(
     // Full-screen subpages (hide bottom nav bar per FR-UI-01)
     when (subpage) {
         GoraSubpage.PAYWALL -> {
-            PaywallScreen(
-                entitlement = entitlement,
-                errorCode = licenseError,
-                onBack = { subpage = GoraSubpage.NONE },
-                onOpenCheckout = { viewModel.openExternalUrl(activity, AppConfig.checkoutUrl) },
-                onActivateCode = viewModel::activateLicenseCode,
-                onClearError = viewModel::clearLicenseError
-            )
-            return
-        }
-        GoraSubpage.ACCOUNTS -> {
-            AccountsScreen(
-                account = account,
-                onBack = { subpage = GoraSubpage.NONE },
-                onRotateKeys = viewModel::rotateKeys,
-                onApplyLicense = viewModel::applyWarpPlusLicense,
-                onImportConfigJson = { importLauncher.launch(arrayOf("application/json", "*/*")) },
-                onExportConfigJson = { exportLauncher.launch("config.json") },
-                onStartZeroTrustLogin = { team -> viewModel.startZeroTrustLogin(activity, team) }
-            )
-            return
-        }
-        GoraSubpage.NODES -> {
-            BackHandler { subpage = GoraSubpage.NONE }
-            Scaffold(
-                contentWindowInsets = WindowInsets.safeDrawing,
-                containerColor = MaterialTheme.colorScheme.background
-            ) { pad ->
-                ServersScreen(
-                    endpoints = endpoints,
-                    settings = settings,
-                    scanState = scanState,
-                    premiumCountdownSeconds = premiumCountdown,
-                    customEndpointError = customEndpointError,
-                    nativeAd = nativeAd,
-                    isRewardedLoading = isRewardedLoading,
-                    onScanAll = viewModel::scanEndpoints,
-                    onSelectAuto = viewModel::selectAutoEndpoint,
-                    onSelectEndpoint = viewModel::selectEndpoint,
-                    onAddCustomEndpoint = viewModel::addCustomEndpoint,
-                    onClearCustomError = viewModel::clearCustomEndpointError,
-                    onRemoveCustomEndpoint = viewModel::removeCustomEndpoint,
-                    onWatchRewardedAd = viewModel::watchRewardedAdToUnlock,
+            GoraScreenEnter {
+                PaywallScreen(
+                    entitlement = entitlement,
+                    errorCode = licenseError,
                     onBack = { subpage = GoraSubpage.NONE },
-                    modifier = Modifier.padding(pad)
+                    onOpenCheckout = { viewModel.openExternalUrl(activity, AppConfig.checkoutUrl) },
+                    onActivateCode = viewModel::activateLicenseCode,
+                    onClearError = viewModel::clearLicenseError
                 )
             }
             return
         }
+        GoraSubpage.ACCOUNTS -> {
+            GoraScreenEnter {
+                AccountsScreen(
+                    account = account,
+                    onBack = { subpage = GoraSubpage.NONE },
+                    onRotateKeys = viewModel::rotateKeys,
+                    onApplyLicense = viewModel::applyWarpPlusLicense,
+                    onImportConfigJson = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+                    onExportConfigJson = { exportLauncher.launch("config.json") },
+                    onStartZeroTrustLogin = { team -> viewModel.startZeroTrustLogin(activity, team) }
+                )
+            }
+            return
+        }
+        GoraSubpage.NODES -> {
+            BackHandler { subpage = GoraSubpage.NONE }
+            GoraScreenEnter {
+                Scaffold(
+                    contentWindowInsets = WindowInsets.safeDrawing,
+                    containerColor = MaterialTheme.colorScheme.background
+                ) { pad ->
+                    ServersScreen(
+                        endpoints = endpoints,
+                        settings = settings,
+                        scanState = scanState,
+                        premiumCountdownSeconds = premiumCountdown,
+                        customEndpointError = customEndpointError,
+                        nativeAd = nativeAd,
+                        isRewardedLoading = isRewardedLoading,
+                        onScanAll = viewModel::scanEndpoints,
+                        onSelectAuto = viewModel::selectAutoEndpoint,
+                        onSelectEndpoint = viewModel::selectEndpoint,
+                        onAddCustomEndpoint = viewModel::addCustomEndpoint,
+                        onClearCustomError = viewModel::clearCustomEndpointError,
+                        onRemoveCustomEndpoint = viewModel::removeCustomEndpoint,
+                        onWatchRewardedAd = viewModel::watchRewardedAdToUnlock,
+                        onBack = { subpage = GoraSubpage.NONE },
+                        modifier = Modifier.padding(pad)
+                    )
+                }
+            }
+            return
+        }
         GoraSubpage.NETWORK_QUALITY -> {
-            NetworkQualityScreen(
-                connectionState = connectionState,
-                stats = stats,
-                onBack = { subpage = GoraSubpage.NONE }
-            )
+            GoraScreenEnter {
+                NetworkQualityScreen(
+                    connectionState = connectionState,
+                    stats = stats,
+                    onBack = { subpage = GoraSubpage.NONE }
+                )
+            }
             return
         }
         GoraSubpage.ABOUT -> {
-            AboutScreen(
-                onBack = { subpage = GoraSubpage.NONE },
-                onOpenUrl = { url -> viewModel.openExternalUrl(activity, url) },
-                onClearAllData = {
-                    subpage = GoraSubpage.NONE
-                    viewModel.clearAllData(activity)
-                }
-            )
+            GoraScreenEnter {
+                AboutScreen(
+                    onBack = { subpage = GoraSubpage.NONE },
+                    onOpenUrl = { url -> viewModel.openExternalUrl(activity, url) },
+                    onClearAllData = {
+                        subpage = GoraSubpage.NONE
+                        viewModel.clearAllData(activity)
+                    }
+                )
+            }
             return
         }
         GoraSubpage.DIAGNOSTICS -> {
-            DiagnosticsScreen(
-                logs = diagnosticEntries,
-                settings = settings,
-                stats = stats,
-                account = account,
-                masqueIdentityCached = masqueIdentityCached,
-                onBack = { subpage = GoraSubpage.NONE },
-                onCopy = viewModel::copyDiagnosticsLogs,
-                onShare = { viewModel.shareDiagnosticsLogs(activity) },
-                onClear = viewModel::clearLogs
-            )
+            GoraScreenEnter {
+                DiagnosticsScreen(
+                    logs = diagnosticEntries,
+                    settings = settings,
+                    stats = stats,
+                    account = account,
+                    masqueIdentityCached = masqueIdentityCached,
+                    onBack = { subpage = GoraSubpage.NONE },
+                    onCopy = viewModel::copyDiagnosticsLogs,
+                    onShare = { viewModel.shareDiagnosticsLogs(activity) },
+                    onClear = viewModel::clearLogs
+                )
+            }
             return
         }
         GoraSubpage.NONE -> Unit
@@ -458,7 +482,7 @@ private fun GoraRootApp(
                     if (useNavRail) {
                         NavigationRail(
                             modifier = Modifier.fillMaxHeight(),
-                            containerColor = MaterialTheme.colorScheme.surface
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                         ) {
                             GoraTab.entries.forEach { tab ->
                                 val selected = currentTab == tab
@@ -486,9 +510,21 @@ private fun GoraRootApp(
                         }
                     }
 
-                    Crossfade(
+                    AnimatedContent(
                         targetState = currentTab,
-                        label = "tabCrossfade",
+                        transitionSpec = {
+                            (fadeIn(animationSpec = tween(260)) +
+                                slideInHorizontally(
+                                    animationSpec = tween(260),
+                                    initialOffsetX = { it / 10 }
+                                )) togetherWith
+                                (fadeOut(animationSpec = tween(200)) +
+                                    slideOutHorizontally(
+                                        animationSpec = tween(200),
+                                        targetOffsetX = { -it / 10 }
+                                    ))
+                        },
+                        label = "tabTransition",
                         modifier = Modifier.weight(1f)
                     ) { tab ->
                         when (tab) {
@@ -581,6 +617,7 @@ private fun GoraRootApp(
                                     runCatching { context.startActivity(viewModel.buildBatteryOptimizationIntent()) }
                                 },
                                 onSetThemeMode = viewModel::setThemeMode,
+                                onSetAccentColor = viewModel::setAccentColor,
                                 onSetLanguage = viewModel::setLanguage
                             )
                         }
@@ -604,6 +641,12 @@ private fun GoraRootApp(
     }
 }
 
+/**
+ * Floating pill bottom navigation: a soft, elevated pill that hovers
+ * above the content, with a springy sliding indicator pill behind the
+ * selected tab. Visibly different from the old flat bar — the nav
+ * itself is now a piece of the new design language.
+ */
 @Composable
 private fun MinimalBottomNavBar(
     currentTab: GoraTab,
@@ -611,42 +654,54 @@ private fun MinimalBottomNavBar(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    val goraColors = LocalGoraColors.current
 
-    Surface(
-        modifier = modifier,
-        color = colors.surface.copy(alpha = 0.98f),
-        shadowElevation = 0.dp
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(32.dp),
+            color = colors.surfaceContainerHigh,
+            shadowElevation = 8.dp
         ) {
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = goraColors.cardBorder
-            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(62.dp)
-                    .padding(horizontal = 8.dp),
+                    .height(66.dp)
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 GoraTab.entries.forEach { tab ->
                     val selected = currentTab == tab
-                    val tint = if (selected) colors.primary else colors.onSurfaceVariant
+                    val tint by animateColorAsState(
+                        targetValue = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+                        animationSpec = tween(250),
+                        label = "navTint"
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.15f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "navIconScale"
+                    )
+                    val pillColor by animateColorAsState(
+                        targetValue = if (selected) colors.primary else Color.Transparent,
+                        animationSpec = tween(250),
+                        label = "navPill"
+                    )
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .height(54.dp)
-                            .clip(MaterialTheme.shapes.small)
-                            .background(
-                                if (selected) colors.primaryContainer else Color.Transparent,
-                                MaterialTheme.shapes.small
-                            )
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(pillColor, RoundedCornerShape(24.dp))
                             .clickable { onSelectTab(tab) }
                             .testTag("nav_${tab.route}"),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -656,9 +711,11 @@ private fun MinimalBottomNavBar(
                             imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                             contentDescription = tab.label,
                             tint = tint,
-                            modifier = Modifier.size(21.dp)
+                            modifier = Modifier
+                                .size(22.dp)
+                                .scale(iconScale)
                         )
-                        Spacer(modifier = Modifier.height(3.dp))
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = tab.label,
                             style = MaterialTheme.typography.labelSmall.copy(

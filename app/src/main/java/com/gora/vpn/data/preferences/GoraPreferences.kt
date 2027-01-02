@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.io.IOException
+import com.gora.vpn.data.model.AccentColor
 import com.gora.vpn.data.model.AppLanguage
 import com.gora.vpn.data.model.AppSettings
 import com.gora.vpn.data.model.AppThemeMode
@@ -77,6 +78,7 @@ class GoraPreferences(private val context: Context) {
         val TRUSTED_WIFI_IDS = stringSetPreferencesKey("trusted_wifi_ids")
         val SELECTED_ENDPOINT = stringPreferencesKey("selected_endpoint")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val ACCENT_COLOR = stringPreferencesKey("accent_color")
         val LANGUAGE_TAG = stringPreferencesKey("language_tag")
         val PREMIUM_UNLOCK_UNTIL = longPreferencesKey("premium_unlock_until")
         val PRO_ACTIVE = booleanPreferencesKey("pro_active")
@@ -132,6 +134,7 @@ class GoraPreferences(private val context: Context) {
             autoConnectUntrustedWifi = prefs[Keys.AUTO_UNTRUSTED_WIFI] ?: false,
             selectedEndpoint = prefs[Keys.SELECTED_ENDPOINT] ?: AppSettings.AUTO_ENDPOINT,
             themeMode = AppThemeMode.fromId(prefs[Keys.THEME_MODE]),
+            accentColor = AccentColor.fromId(prefs[Keys.ACCENT_COLOR]),
             language = AppLanguage.fromTag(prefs[Keys.LANGUAGE_TAG]),
             premiumUnlockUntilMs = prefs[Keys.PREMIUM_UNLOCK_UNTIL] ?: 0L,
             isProActive = prefs[Keys.PRO_ACTIVE] ?: false,
@@ -270,6 +273,10 @@ class GoraPreferences(private val context: Context) {
 
     suspend fun setThemeMode(mode: AppThemeMode) {
         context.goraDataStore.edit { it[Keys.THEME_MODE] = mode.id }
+    }
+
+    suspend fun setAccentColor(accent: AccentColor) {
+        context.goraDataStore.edit { it[Keys.ACCENT_COLOR] = accent.id }
     }
 
     suspend fun setLanguage(language: AppLanguage) {

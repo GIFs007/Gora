@@ -1,7 +1,6 @@
 package com.gora.vpn.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,27 +13,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +44,8 @@ import com.gora.vpn.monetization.Ed25519LicenseVerifier
 import com.gora.vpn.monetization.EntitlementState
 import com.gora.vpn.ui.theme.JetBrainsMonoFontFamily
 import com.gora.vpn.ui.components.GoraCard
+import com.gora.vpn.ui.components.GoraIconTile
+import com.gora.vpn.ui.components.GoraScreenEnter
 import com.gora.vpn.ui.theme.LocalGoraColors
 import com.gora.vpn.ui.components.GoraTopBar
 import java.text.DateFormat
@@ -91,226 +87,211 @@ fun PaywallScreen(
             )
         }
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp)
-                .widthIn(max = 600.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            if (entitlement.removeAds) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.extraLarge,
-                    color = goraColors.connectedContainer,
-                    border = BorderStroke(1.dp, goraColors.connected.copy(alpha = 0.5f))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Rounded.CheckCircle,
-                                contentDescription = null,
-                                tint = goraColors.connected,
-                                modifier = Modifier.size(28.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = "Gora Pro — ads removed",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = colors.onSurface
-                            )
-                        }
-                        Text(
-                            text = "Thank you for supporting Gora. All banner ads are permanently disabled on this device.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant
-                        )
-                        if (entitlement.codeFingerprint.isNotBlank()) {
-                            Text(
-                                text = "Fingerprint: ${entitlement.codeFingerprint.take(8).uppercase()}",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontFamily = JetBrainsMonoFontFamily
-                                ),
-                                color = colors.primary
-                            )
-                        }
-                        if (entitlement.activatedAtMs > 0L) {
-                            val formatted = remember(entitlement.activatedAtMs) {
-                                DateFormat.getDateInstance(DateFormat.MEDIUM)
-                                    .format(Date(entitlement.activatedAtMs))
-                            }
-                            Text(
-                                text = "Activated: $formatted",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            } else {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.extraLarge,
-                    color = colors.surface,
-                    border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.35f))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = colors.primary,
-                                modifier = Modifier.size(26.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = AppConfig.priceLabel,
-                                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                                color = colors.primary
-                            )
-                        }
-                        Text(
-                            text = "One-time purchase — removes all ads forever.",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.onSurface
-                        )
-                        Text(
-                            text = "Every VPN, TUN, proxy, routing, DNS, diagnostics, and scene feature in Gora is already free for everyone. Purchasing Gora Pro removes all banner ads permanently via an offline-verified license code.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant
-                        )
-                        if (!entitlement.revocationReason.isNullOrBlank()) {
-                            Text(
-                                text = "Previous license inactive: ${entitlement.revocationReason}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.error
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Button(
-                            onClick = onOpenCheckout,
-                            enabled = AppConfig.isCheckoutConfigured,
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .testTag("continue_checkout_button")
-                        ) {
-                            Text("Continue to checkout (${AppConfig.storeName})")
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Icon(
-                                Icons.AutoMirrored.Rounded.OpenInNew,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        if (!AppConfig.isCheckoutConfigured) {
-                            Text(
-                                text = "Test build: checkout URL is not configured yet. Configure GORA_CHECKOUT_URL and GORA_LICENSE_PUBLIC_KEY in release build properties.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = goraColors.warning
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = { showCodeInput = !showCodeInput },
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("toggle_license_code_button")
-                        ) {
-                            Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("I have a license code")
-                        }
-                    }
-                }
-
-                if (showCodeInput) {
-                    GoraCard {
+        GoraScreenEnter {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 20.dp)
+                    .widthIn(max = 600.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                if (entitlement.removeAds) {
+                    GoraCard(selected = true) {
                         Column(
-                            modifier = Modifier.padding(16.dp),
+                            modifier = Modifier.padding(20.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                GoraIconTile(
+                                    icon = Icons.Outlined.CheckCircle,
+                                    tint = goraColors.connected,
+                                    containerColor = goraColors.connected.copy(alpha = 0.2f)
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(
+                                    text = "Gora Pro — ads removed",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = colors.onSurface
+                                )
+                            }
                             Text(
-                                text = "Activate Gora Pro",
+                                text = "Thank you for supporting Gora. All banner ads are permanently disabled on this device.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurfaceVariant
+                            )
+                            if (entitlement.codeFingerprint.isNotBlank()) {
+                                Text(
+                                    text = "Fingerprint: ${entitlement.codeFingerprint.take(8).uppercase()}",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontFamily = JetBrainsMonoFontFamily
+                                    ),
+                                    color = colors.primary
+                                )
+                            }
+                            if (entitlement.activatedAtMs > 0L) {
+                                val formatted = remember(entitlement.activatedAtMs) {
+                                    DateFormat.getDateInstance(DateFormat.MEDIUM)
+                                        .format(Date(entitlement.activatedAtMs))
+                                }
+                                Text(
+                                    text = "Activated: $formatted",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    GoraCard {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                GoraIconTile(
+                                    icon = Icons.Outlined.AutoAwesome,
+                                    tint = colors.primary
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(
+                                    text = AppConfig.priceLabel,
+                                    style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.primary
+                                )
+                            }
+                            Text(
+                                text = "One-time purchase — removes all ads forever.",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.onSurface
                             )
                             Text(
-                                text = "Paste your GORA1 license code. Verification runs completely offline against Gora's pinned Ed25519 key.",
-                                style = MaterialTheme.typography.bodySmall,
+                                text = "Every VPN, TUN, proxy, routing, DNS, diagnostics, and scene feature in Gora is already free for everyone. Purchasing Gora Pro removes all banner ads permanently via an offline-verified license code.",
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = colors.onSurfaceVariant
                             )
-                            OutlinedTextField(
-                                value = codeText,
-                                onValueChange = {
-                                    codeText = it
-                                    if (errorCode != null) onClearError()
-                                },
-                                label = { Text("License code (GORA1.…)") },
-                                textStyle = MaterialTheme.typography.bodySmall.copy(
-                                    fontFamily = JetBrainsMonoFontFamily
-                                ),
-                                minLines = 3,
-                                maxLines = 6,
-                                isError = errorCode != null,
-                                supportingText = if (errorCode != null) {
-                                    { Text(localizedLicenseError(errorCode)) }
-                                } else null,
+                            if (!entitlement.revocationReason.isNullOrBlank()) {
+                                Text(
+                                    text = "Previous license inactive: ${entitlement.revocationReason}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.error
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Button(
+                                onClick = onOpenCheckout,
+                                enabled = AppConfig.isCheckoutConfigured,
+                                shape = MaterialTheme.shapes.medium,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .testTag("gora_license_code_input")
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End
+                                    .height(56.dp)
+                                    .testTag("continue_checkout_button")
                             ) {
-                                TextButton(onClick = { showCodeInput = false }) { Text("Cancel") }
+                                Text("Continue to checkout (${AppConfig.storeName})")
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Button(
-                                    onClick = { onActivateCode(codeText) },
-                                    shape = MaterialTheme.shapes.medium,
-                                    enabled = codeText.isNotBlank(),
-                                    modifier = Modifier.testTag("activate_license_code_button")
+                                Icon(
+                                    Icons.AutoMirrored.Outlined.OpenInNew,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            if (!AppConfig.isCheckoutConfigured) {
+                                Text(
+                                    text = "Test build: checkout URL is not configured yet. Configure GORA_CHECKOUT_URL and GORA_LICENSE_PUBLIC_KEY in release build properties.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = goraColors.warning
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { showCodeInput = !showCodeInput },
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("toggle_license_code_button")
+                            ) {
+                                Icon(Icons.Outlined.Key, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("I have a license code")
+                            }
+                        }
+                    }
+
+                    if (showCodeInput) {
+                        GoraCard {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = "Activate Gora Pro",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.onSurface
+                                )
+                                Text(
+                                    text = "Paste your GORA1 license code. Verification runs completely offline against Gora's pinned Ed25519 key.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant
+                                )
+                                OutlinedTextField(
+                                    value = codeText,
+                                    onValueChange = {
+                                        codeText = it
+                                        if (errorCode != null) onClearError()
+                                    },
+                                    label = { Text("License code (GORA1.…)") },
+                                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = JetBrainsMonoFontFamily
+                                    ),
+                                    minLines = 3,
+                                    maxLines = 6,
+                                    isError = errorCode != null,
+                                    supportingText = if (errorCode != null) {
+                                        { Text(localizedLicenseError(errorCode)) }
+                                    } else null,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("gora_license_code_input")
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End
                                 ) {
-                                    Text("Activate")
+                                    TextButton(onClick = { showCodeInput = false }) { Text("Cancel") }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Button(
+                                        onClick = { onActivateCode(codeText) },
+                                        shape = MaterialTheme.shapes.medium,
+                                        enabled = codeText.isNotBlank(),
+                                        modifier = Modifier.testTag("activate_license_code_button")
+                                    ) {
+                                        Text("Activate")
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-                color = colors.surfaceVariant.copy(alpha = 0.4f)
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Icon(
-                        Icons.Rounded.Shield,
-                        contentDescription = null,
-                        tint = colors.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "Your license code is never logged, backed up, or sent to any ad SDK. Clear all data resets local activation — keep your code to re-activate offline anytime.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant
-                    )
+                GoraCard {
+                    Row(
+                        modifier = Modifier.padding(20.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            Icons.Outlined.Shield,
+                            contentDescription = null,
+                            tint = colors.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "Your license code is never logged, backed up, or sent to any ad SDK. Clear all data resets local activation — keep your code to re-activate offline anytime.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
