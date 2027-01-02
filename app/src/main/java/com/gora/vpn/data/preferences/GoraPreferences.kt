@@ -84,6 +84,10 @@ class GoraPreferences(private val context: Context) {
         val SCAN_COOLDOWN_UNTIL = longPreferencesKey("scan_cooldown_until")
         val REMOTE_CONFIG_SYNCED = booleanPreferencesKey("remote_config_synced")
         val LAST_WORKING_ENDPOINT = stringPreferencesKey("last_working_endpoint")
+        // MASQUE identity (step 3): AES-256-GCM ciphertext (Base64) of the
+        // enrolled P-256 private key + endpoint pin. The plaintext is never
+        // stored; the encryption key lives in the Android Keystore.
+        val MASQUE_IDENTITY_ENCRYPTED = stringPreferencesKey("masque_identity_encrypted")
     }
 
     private val safeData: Flow<Preferences> = context.goraDataStore.data.catch { err ->
@@ -147,6 +151,20 @@ class GoraPreferences(private val context: Context) {
 
     suspend fun getSettings(): AppSettings = settingsFlow.first()
     suspend fun getWarpAccount(): WarpAccount? = warpAccountFlow.first()
+
+    suspend fun getMasqueIdentityEncrypted(): String? =
+        safeData.first()[Keys.MASQUE_IDENTITY_ENCRYPTED]
+
+    suspend fun saveMasqueIdentityEncrypted(encrypted: String?) {
+        context.goraDataStore.edit {
+            if (encrypted.isNullOrBlank()) it.remove(Keys.MASQUE_IDENTITY_ENCRYPTED)
+            else it[Keys.MASQUE_IDENTITY_ENCRYPTED] = encrypted
+        }
+    }
+
+    suspend fun clearMasqueIdentity() {
+        context.goraDataStore.edit { it.remove(Keys.MASQUE_IDENTITY_ENCRYPTED) }
+    }
 
     suspend fun saveWarpAccount(account: WarpAccount) {
         context.goraDataStore.edit { it[Keys.WARP_ACCOUNT_JSON] = accountAdapter.toJson(account) }

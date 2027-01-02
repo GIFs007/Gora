@@ -36,6 +36,16 @@ import java.util.concurrent.TimeUnit
  *
  * Zero-logs guarantee: never logs WireGuard keys, tokens, license keys, or user IPs.
  */
+/**
+ * Result of MASQUE identity enrollment: the endpoint pin (PEM P-256
+ * public key of the MASQUE endpoint) and the assigned tunnel addresses.
+ */
+data class MasqueEnrollment(
+    val endpointPinPem: String,
+    val assignedIpv4: String,
+    val assignedIpv6: String,
+)
+
 class WarpApiClient {
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
@@ -134,6 +144,95 @@ class WarpApiClient {
             }
             throw IllegalStateException(buildRegistrationFailureMessage(failures))
         }
+    }
+
+
+    /**
+     * Enrolls a MASQUE identity for an already-registered WARP account
+     * (step 3). Adapted from Usque `crates/usque-core/src/registration.rs`
+     * `RegistrationClient::enroll` (MIT reference, no code copied):
+     * PATCH `{apiRoot}/reg/{device_id}` with Bearer = the WARP account
+     * token and body `{"key": base64(SPKI DER of the P-256 key),
+     * "key_type": "secp256r1", "tunnel_type": "masque", "name": ...}`.
+     * API version v0a4471 with `CF-Client-Version: a-6.35-4471` is
+     * Usque's confirmed pairing; fallback host api.devices.cloudflare.com
+     * retries the same request once, like registration. The response's
+     * `config.peers[0].public_key` is the PEM P-256 public key of the
+     * MASQUE endpoint (the endpoint pin); `config.interface.addresses`
+     * carries the assigned tunnel addresses.
+     *
+     * Same honest limit as registration: this talks to
+     * api.cloudflareclient.com, which the user's network resets — if
+     * every host is reset, the caller falls back to WireGuard.
+     */
+    suspend fun enrollMasqueIdentity(
+        account: WarpAccount,
+        publicSpkiBase64: String,
+        deviceName: String = "Gora Android",
+    ): Result<MasqueEnrollment> = withContext(Dispatchers.IO) {
+        runCatching {
+            val bodyJson = JSONObject().apply {
+                put("key", publicSpkiBase64)
+                put("key_type", "secp256r1")
+                put("tunnel_type", "masque")
+                put("name", deviceName)
+            }
+            val bodyText = bodyJson.toString()
+            val failures = mutableListOf<String>()
+            repeat(REGISTRATION_MAX_ATTEMPTS) { attempt ->
+                for (baseUrl in MASQUE_ENROLLMENT_URLS) {
+                    try {
+                        val request = Request.Builder()
+                            .url("$baseUrl/reg/${account.deviceId}")
+                            .header("Authorization", "Bearer ${account.token}")
+                            .header("User-Agent", MASQUE_USER_AGENT)
+                            .header("CF-Client-Version", MASQUE_CF_CLIENT_VERSION)
+                            .header("Accept", "application/json")
+                            .patch(bodyText.toRequestBody(jsonMediaType))
+                            .build()
+                        val raw = executeCancellable(
+                            newRegistrationClient(http1Only = attempt > 0),
+                            request,
+                        )
+                        return@runCatching parseMasqueEnrollmentResponse(raw)
+                    } catch (t: Throwable) {
+                        failures.add("$baseUrl: ${describeFailure(t)}")
+                    }
+                }
+                if (attempt < REGISTRATION_MAX_ATTEMPTS - 1) {
+                    delay(REGISTRATION_RETRY_DELAY_MS * (attempt + 1))
+                }
+            }
+            throw IllegalStateException(
+                "MASQUE enrollment failed: " + failures.joinToString("; ").take(300)
+            )
+        }
+    }
+
+    private fun parseMasqueEnrollmentResponse(raw: String): MasqueEnrollment {
+        val root = JSONObject(raw)
+        val config = root.optJSONObject("config")
+            ?: throw IllegalStateException("MASQUE enrollment response has no config")
+        val peers: JSONArray = config.optJSONArray("peers")
+            ?: throw IllegalStateException("MASQUE enrollment response has no peers")
+        if (peers.length() == 0) {
+            throw IllegalStateException("MASQUE enrollment response has no peers")
+        }
+        // The peer public key is a PEM P-256 public key — the endpoint pin
+        // the MASQUE client must trust. It is public key material, not a
+        // secret, but it is still never logged.
+        val endpointPinPem = peers.getJSONObject(0).optString("public_key")
+            .takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("MASQUE enrollment response has no endpoint public key")
+        val iface = config.optJSONObject("interface")
+            ?: throw IllegalStateException("MASQUE enrollment response has no interface")
+        val addresses = iface.optJSONObject("addresses")
+            ?: throw IllegalStateException("MASQUE enrollment response has no addresses")
+        return MasqueEnrollment(
+            endpointPinPem = endpointPinPem,
+            assignedIpv4 = addresses.optString("v4", ""),
+            assignedIpv6 = addresses.optString("v6", ""),
+        )
     }
 
     /**
@@ -459,6 +558,15 @@ class WarpApiClient {
         private const val TRACE_URL = "https://cloudflare.com/cdn-cgi/trace"
         private const val USER_AGENT = "okhttp/3.12.1"
         private const val CF_CLIENT_VERSION = "a-6.30-3596"
+        // MASQUE enrollment (step 3): Usque's confirmed pairing — API
+        // version v0a4471 with CF-Client-Version a-6.35-4471, primary host
+        // api.cloudflareclient.com, fallback api.devices.cloudflare.com.
+        private const val MASQUE_CF_CLIENT_VERSION = "a-6.35-4471"
+        private const val MASQUE_USER_AGENT = "WARP for Android"
+        private val MASQUE_ENROLLMENT_URLS = listOf(
+            "https://api.cloudflareclient.com/v0a4471",
+            "https://api.devices.cloudflare.com/v0a4471"
+        )
         // Hard per-call timeout for a registration HTTP request, max attempts
         // across all registration base URLs, and backoff between attempts.
         private const val REGISTRATION_CALL_TIMEOUT_SECONDS = 15L

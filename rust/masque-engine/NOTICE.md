@@ -23,3 +23,15 @@ Step 1 of Gora's MASQUE work copies no Usque source code: only the
 architecture and the JNI API shape (function names and parameter layout)
 were used as a reference. If Usque code is reused in a later step, this
 notice will be updated to list the exact files and their origin.
+
+Step 3 of Gora's MASQUE work also uses Usque as a design reference, and
+again copies no Usque source code. The enrollment flow (PATCH
+`{apiRoot}/v0a4471/reg/{device_id}`, `key_type: secp256r1`,
+`tunnel_type: masque`, endpoint pin from `config.peers[0].public_key`)
+was verified against Usque `crates/usque-core/src/registration.rs`
+(`RegistrationClient::enroll`) and `identity.rs` (`MasqueKeyPair`), and
+the self-signed client-certificate idea against Usque
+`crates/usque-transport/src/h2.rs` (`self_signed_certificate`). Gora's
+implementation (`MasqueIdentityManager.kt`,
+`WarpApiClient.enrollMasqueIdentity`) is Gora's own code, written from
+that verified protocol description.
