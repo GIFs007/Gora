@@ -84,6 +84,15 @@ class GoraPreferences(private val context: Context) {
         val SCAN_COOLDOWN_UNTIL = longPreferencesKey("scan_cooldown_until")
         val REMOTE_CONFIG_SYNCED = booleanPreferencesKey("remote_config_synced")
         val LAST_WORKING_ENDPOINT = stringPreferencesKey("last_working_endpoint")
+        // Connect session (v1.0.17): endpoints that already failed to carry
+        // traffic in this connect session, when the session started, and
+        // whether MASQUE auto-failover was already tried. Persisted so a
+        // START_STICKY service restart after the process was killed cannot
+        // reset the failover cap and loop forever; cleared on an explicit
+        // user Connect tap, on success, and on disconnect.
+        val FAILED_ENDPOINTS_SESSION = stringSetPreferencesKey("failed_endpoints_session")
+        val CONNECT_STARTED_AT_MS = longPreferencesKey("connect_started_at_ms")
+        val MASQUE_AUTO_FAILOVER_TRIED = booleanPreferencesKey("masque_auto_failover_tried")
         // MASQUE identity (step 3): AES-256-GCM ciphertext (Base64) of the
         // enrolled P-256 private key + endpoint pin. The plaintext is never
         // stored; the encryption key lives in the Android Keystore.
@@ -286,6 +295,37 @@ class GoraPreferences(private val context: Context) {
 
     suspend fun setRemoteConfigSynced(synced: Boolean) {
         context.goraDataStore.edit { it[Keys.REMOTE_CONFIG_SYNCED] = synced }
+    }
+
+    suspend fun getFailedEndpointsSession(): Set<String> =
+        safeData.first()[Keys.FAILED_ENDPOINTS_SESSION] ?: emptySet()
+
+    suspend fun getConnectStartedAtMs(): Long =
+        safeData.first()[Keys.CONNECT_STARTED_AT_MS] ?: 0L
+
+    suspend fun wasMasqueAutoFailoverTried(): Boolean =
+        safeData.first()[Keys.MASQUE_AUTO_FAILOVER_TRIED] ?: false
+
+    /** Persists the current connect session's failover state (v1.0.17). */
+    suspend fun saveConnectSession(
+        failedEndpoints: Set<String>,
+        startedAtMs: Long,
+        masqueAutoFailoverTried: Boolean
+    ) {
+        context.goraDataStore.edit {
+            it[Keys.FAILED_ENDPOINTS_SESSION] = failedEndpoints
+            it[Keys.CONNECT_STARTED_AT_MS] = startedAtMs
+            it[Keys.MASQUE_AUTO_FAILOVER_TRIED] = masqueAutoFailoverTried
+        }
+    }
+
+    /** Clears the persisted connect session — explicit user Connect, success, or disconnect. */
+    suspend fun clearConnectSession() {
+        context.goraDataStore.edit {
+            it.remove(Keys.FAILED_ENDPOINTS_SESSION)
+            it.remove(Keys.CONNECT_STARTED_AT_MS)
+            it.remove(Keys.MASQUE_AUTO_FAILOVER_TRIED)
+        }
     }
 
     suspend fun getLastWorkingEndpoint(): String? =
