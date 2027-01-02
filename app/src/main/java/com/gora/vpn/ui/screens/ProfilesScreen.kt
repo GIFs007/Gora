@@ -1,6 +1,5 @@
 package com.gora.vpn.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,16 +16,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.ManageAccounts
-import androidx.compose.material.icons.rounded.Radar
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.ManageAccounts
+import androidx.compose.material.icons.outlined.Radar
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -54,9 +52,11 @@ import com.gora.vpn.data.model.EndpointSelectionMode
 import com.gora.vpn.data.model.TransportPreference
 import com.gora.vpn.data.model.WarpAccount
 import com.gora.vpn.ui.components.AdBannerSlot
-import com.gora.vpn.ui.components.GoraIconTile
-import com.gora.vpn.ui.components.GoraSectionHeader
 import com.gora.vpn.ui.components.GoraCard
+import com.gora.vpn.ui.components.GoraIconTile
+import com.gora.vpn.ui.components.GoraScreenEnter
+import com.gora.vpn.ui.components.GoraScreenTitle
+import com.gora.vpn.ui.components.GoraSectionHeader
 import com.gora.vpn.ui.theme.LocalGoraColors
 import java.util.UUID
 
@@ -83,183 +83,184 @@ fun ProfilesScreen(
     val goraColors = LocalGoraColors.current
     var editingScene by remember { mutableStateOf<ConnectionScene?>(null) }
 
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 640.dp),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Profiles & Scenes",
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = colors.onBackground
-                    )
-                    Button(
-                        onClick = {
-                            editingScene = ConnectionScene(
-                                id = UUID.randomUUID().toString(),
-                                name = "Scene ${scenes.size + 1}"
-                            )
-                        },
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.testTag("new_scene_button")
-                    ) {
-                        Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("New")
-                    }
-                }
-            }
-
-            // Manage Accounts shortcut card
-            item {
-                GoraCard(
-                    modifier = Modifier.testTag("manage_accounts_card"),
-                    onClick = onOpenAccounts
-                ) {
+    GoraScreenEnter {
+        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 640.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                item {
                     Row(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        GoraIconTile(icon = Icons.Rounded.ManageAccounts, tint = colors.primary, size = 44.dp, iconSize = 22.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Manage accounts", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-                            Text(
-                                text = when {
-                                    activeAccount == null -> "No account registered yet — tap to set up or import"
-                                    activeAccount.isWarpPlus -> "Active: WARP+ account"
-                                    else -> "Active: WARP Free account"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant
-                            )
+                        GoraScreenTitle(
+                            title = "Profiles & Scenes",
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = {
+                                editingScene = ConnectionScene(
+                                    id = UUID.randomUUID().toString(),
+                                    name = "Scene ${scenes.size + 1}"
+                                )
+                            },
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier.testTag("new_scene_button")
+                        ) {
+                            Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("New")
                         }
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = colors.onSurfaceVariant)
                     }
                 }
-            }
 
-            // WARP Nodes scanner shortcut card
-            item {
-                GoraCard(
-                    modifier = Modifier.testTag("open_nodes_scanner_card"),
-                    onClick = onOpenNodes
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                // Manage Accounts shortcut card
+                item {
+                    GoraCard(
+                        modifier = Modifier.testTag("manage_accounts_card"),
+                        onClick = onOpenAccounts
                     ) {
-                        GoraIconTile(icon = Icons.Rounded.Radar, tint = colors.primary, size = 44.dp, iconSize = 22.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("WARP Nodes & Latency Scanner", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-                            Text(
-                                text = "Measure real RTT, add custom IP:port endpoints",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant
-                            )
-                        }
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = colors.onSurfaceVariant)
-                    }
-                }
-            }
-
-            item {
-                GoraSectionHeader(
-                    text = "SCENES (${scenes.size})",
-                    modifier = Modifier.padding(top = 6.dp)
-                )
-            }
-
-            items(scenes, key = { it.id }) { scene ->
-                val isSelected = scene.id == activeSceneId
-                GoraCard(
-                    modifier = Modifier.testTag("scene_card_${scene.id}"),
-                    selected = isSelected,
-                    onClick = { onUseScene(scene.id) }
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.padding(20.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            GoraIconTile(
-                                icon = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.Tune,
-                                tint = if (isSelected) colors.primary else colors.onSurfaceVariant,
-                                containerColor = if (isSelected) colors.primaryContainer else colors.surfaceVariant
-                            )
-                            Spacer(Modifier.width(10.dp))
+                            GoraIconTile(icon = Icons.Outlined.ManageAccounts, tint = colors.primary, size = 44.dp, iconSize = 22.dp)
+                            Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(scene.name, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                                Text("Manage accounts", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
                                 Text(
-                                    text = "${scene.endpointMode.label} • ${scene.transport.label} • ${if (scene.ipv4Only) "IPv4-only" else "Dual-stack"}",
+                                    text = when {
+                                        activeAccount == null -> "No account registered yet — tap to set up or import"
+                                        activeAccount.isWarpPlus -> "Active: WARP+ account"
+                                        else -> "Active: WARP Free account"
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant
                                 )
                             }
-                            if (isSelected) {
-                                Surface(
-                                    shape = MaterialTheme.shapes.small,
-                                    color = colors.primary.copy(alpha = 0.16f)
-                                ) {
-                                    Text(
-                                        text = if (scene.isApplied) "Applied" else "Selected",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = colors.primary,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
+                            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = colors.onSurfaceVariant)
                         }
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = { editingScene = scene },
-                                modifier = Modifier.height(48.dp)
-                            ) { Text("Edit") }
-                            IconButton(
-                                onClick = {
-                                    onSaveScene(
-                                        scene.copy(
-                                            id = UUID.randomUUID().toString(),
-                                            name = "${scene.name} Copy",
-                                            isApplied = false
-                                        )
+                    }
+                }
+
+                // WARP Nodes scanner shortcut card
+                item {
+                    GoraCard(
+                        modifier = Modifier.testTag("open_nodes_scanner_card"),
+                        onClick = onOpenNodes
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(20.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            GoraIconTile(icon = Icons.Outlined.Radar, tint = colors.primary, size = 44.dp, iconSize = 22.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("WARP Nodes & Latency Scanner", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                                Text(
+                                    text = "Measure real RTT, add custom IP:port endpoints",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant
+                                )
+                            }
+                            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = colors.onSurfaceVariant)
+                        }
+                    }
+                }
+
+                item {
+                    GoraSectionHeader(
+                        text = "SCENES (${scenes.size})",
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+
+                items(scenes, key = { it.id }) { scene ->
+                    val isSelected = scene.id == activeSceneId
+                    GoraCard(
+                        modifier = Modifier.testTag("scene_card_${scene.id}"),
+                        selected = isSelected,
+                        onClick = { onUseScene(scene.id) }
+                    ) {
+                        Column(modifier = Modifier.padding(20.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                GoraIconTile(
+                                    icon = if (isSelected) Icons.Outlined.CheckCircle else Icons.Outlined.Tune,
+                                    tint = if (isSelected) colors.primary else colors.onSurfaceVariant,
+                                    containerColor = if (isSelected) colors.primaryContainer else colors.surfaceVariant
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(scene.name, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                                    Text(
+                                        text = "${scene.endpointMode.label} • ${scene.transport.label} • ${if (scene.ipv4Only) "IPv4-only" else "Dual-stack"}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.onSurfaceVariant
                                     )
                                 }
-                            ) {
-                                Icon(Icons.Rounded.ContentCopy, contentDescription = "Duplicate scene", modifier = Modifier.size(18.dp))
+                                if (isSelected) {
+                                    Surface(
+                                        shape = MaterialTheme.shapes.small,
+                                        color = colors.primary.copy(alpha = 0.16f)
+                                    ) {
+                                        Text(
+                                            text = if (scene.isApplied) "Applied" else "Selected",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = colors.primary,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
                             }
-                            if (scenes.size > 1) {
-                                IconButton(onClick = { onDeleteScene(scene.id) }) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete scene", modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { editingScene = scene },
+                                    modifier = Modifier.height(48.dp)
+                                ) { Text("Edit") }
+                                IconButton(
+                                    onClick = {
+                                        onSaveScene(
+                                            scene.copy(
+                                                id = UUID.randomUUID().toString(),
+                                                name = "${scene.name} Copy",
+                                                isApplied = false
+                                            )
+                                        )
+                                    }
+                                ) {
+                                    Icon(Icons.Outlined.ContentCopy, contentDescription = "Duplicate scene", modifier = Modifier.size(18.dp))
+                                }
+                                if (scenes.size > 1) {
+                                    IconButton(onClick = { onDeleteScene(scene.id) }) {
+                                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete scene", modifier = Modifier.size(18.dp))
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            // Consent-gated collapsible banner ad (FR-MON-01 — Profiles root allowed slot)
-            item {
-                Spacer(Modifier.height(8.dp))
-                AdBannerSlot(
-                    canRequestAds = canRequestAds,
-                    isProActive = isProActive,
-                    suppressForError = suppressAdForError
-                )
-            }
+                // Consent-gated collapsible banner ad (FR-MON-01 — Profiles root allowed slot)
+                item {
+                    Spacer(Modifier.height(8.dp))
+                    AdBannerSlot(
+                        canRequestAds = canRequestAds,
+                        isProActive = isProActive,
+                        suppressForError = suppressAdForError
+                    )
+                }
 
-            item { Spacer(Modifier.height(76.dp)) }
+                item { Spacer(Modifier.height(76.dp)) }
+            }
         }
     }
 

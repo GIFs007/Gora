@@ -1,7 +1,6 @@
 package com.gora.vpn.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,21 +13,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Business
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.UploadFile
-import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.outlined.Business
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -36,7 +32,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +45,8 @@ import com.gora.vpn.data.model.WarpAccount
 import com.gora.vpn.ui.theme.JetBrainsMonoFontFamily
 import com.gora.vpn.ui.components.GoraCard
 import com.gora.vpn.ui.components.GoraIconTile
+import com.gora.vpn.ui.components.GoraScreenEnter
+import com.gora.vpn.ui.components.GoraSectionHeader
 import com.gora.vpn.ui.theme.LocalGoraColors
 import com.gora.vpn.ui.components.GoraTopBar
 import com.gora.vpn.ui.util.FormatUtils
@@ -89,116 +86,117 @@ fun AccountsScreen(
             )
         }
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp)
-                .widthIn(max = 600.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // Active Account Summary
-            GoraCard {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        GoraIconTile(
-                            icon = Icons.Rounded.VerifiedUser,
-                            tint = if (account?.isWarpPlus == true) goraColors.connected else colors.primary,
-                            size = 40.dp,
-                            iconSize = 20.dp
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = when {
-                                account == null -> "Not registered yet"
-                                account.isWarpPlus -> "WARP+ Enhanced"
-                                else -> "WARP Free (Unlimited)"
-                            },
-                            style = MaterialTheme.typography.titleLarge,
-                            color = colors.onSurface
-                        )
+        GoraScreenEnter {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 20.dp)
+                    .widthIn(max = 600.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                // Active Account Summary
+                GoraCard {
+                    Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            GoraIconTile(
+                                icon = Icons.Outlined.VerifiedUser,
+                                tint = if (account?.isWarpPlus == true) goraColors.connected else colors.primary
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = when {
+                                    account == null -> "Not registered yet"
+                                    account.isWarpPlus -> "WARP+ Enhanced"
+                                    else -> "WARP Free (Unlimited)"
+                                },
+                                style = MaterialTheme.typography.titleLarge,
+                                color = colors.onSurface
+                            )
+                        }
+                        if (account != null) {
+                            Text(
+                                text = "Device ID: ${FormatUtils.maskDeviceId(account.deviceId)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant
+                            )
+                            Text(
+                                text = "Tunnel IPv4: ${account.ipv4}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                color = colors.onSurfaceVariant
+                            )
+                            Text(
+                                text = "WARP reserved tag: [${account.reservedBytes().joinToString(", ")}]",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                color = colors.primary
+                            )
+                        }
                     }
-                    if (account != null) {
+                }
+
+                // Consumer WARP Actions
+                GoraSectionHeader(text = "Account actions")
+                OutlinedButton(
+                    onClick = { showLicenseDialog = true },
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().height(56.dp)
+                ) {
+                    Icon(Icons.Outlined.Key, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Apply WARP+ License Key")
+                }
+
+                OutlinedButton(
+                    onClick = onRotateKeys,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().height(56.dp)
+                ) {
+                    Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Rotate Keys & Re-register")
+                }
+
+                // Zero Trust (Experimental)
+                OutlinedButton(
+                    onClick = { showZeroTrustDialog = true },
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().height(56.dp).testTag("zero_trust_login_button")
+                ) {
+                    Icon(Icons.Outlined.Business, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Zero Trust Sign-In (Experimental)")
+                }
+
+                // Upstream config.json Import / Export
+                GoraCard {
+                    Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("config.json Transfer (usque-compatible)", style = MaterialTheme.typography.titleLarge)
                         Text(
-                            text = "Device ID: ${FormatUtils.maskDeviceId(account.deviceId)}",
+                            text = "Import strictly validates JSON size (<= 1 MiB), rejects duplicate keys, and accepts only trusted files. Export writes plaintext credentials — never share the file.",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant
                         )
-                        Text(
-                            text = "Tunnel IPv4: ${account.ipv4}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                            color = colors.onSurfaceVariant
-                        )
-                        Text(
-                            text = "WARP reserved tag: [${account.reservedBytes().joinToString(", ")}]",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                            color = colors.primary
-                        )
-                    }
-                }
-            }
-
-            // Consumer WARP Actions
-            OutlinedButton(
-                onClick = { showLicenseDialog = true },
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth().height(50.dp)
-            ) {
-                Icon(Icons.Rounded.Key, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Apply WARP+ License Key")
-            }
-
-            OutlinedButton(
-                onClick = onRotateKeys,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth().height(50.dp)
-            ) {
-                Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Rotate Keys & Re-register")
-            }
-
-            // Zero Trust (Experimental)
-            OutlinedButton(
-                onClick = { showZeroTrustDialog = true },
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth().height(50.dp).testTag("zero_trust_login_button")
-            ) {
-                Icon(Icons.Rounded.Business, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Zero Trust Sign-In (Experimental)")
-            }
-
-            // Upstream config.json Import / Export
-            GoraCard {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("config.json Transfer (usque-compatible)", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = "Import strictly validates JSON size (<= 1 MiB), rejects duplicate keys, and accepts only trusted files. Export writes plaintext credentials — never share the file.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = onImportConfigJson,
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.weight(1f).height(48.dp).testTag("import_config_json_btn")
-                        ) {
-                            Icon(Icons.Rounded.UploadFile, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Import")
-                        }
-                        OutlinedButton(
-                            onClick = { showExportWarning = true },
-                            enabled = account != null,
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.weight(1f).height(48.dp).testTag("export_config_json_btn")
-                        ) {
-                            Icon(Icons.Rounded.Download, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Export")
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = onImportConfigJson,
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("import_config_json_btn")
+                            ) {
+                                Icon(Icons.Outlined.UploadFile, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Import")
+                            }
+                            OutlinedButton(
+                                onClick = { showExportWarning = true },
+                                enabled = account != null,
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("export_config_json_btn")
+                            ) {
+                                Icon(Icons.Outlined.Download, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Export")
+                            }
                         }
                     }
                 }

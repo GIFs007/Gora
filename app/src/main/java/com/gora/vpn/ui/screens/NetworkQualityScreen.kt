@@ -1,7 +1,6 @@
 package com.gora.vpn.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,18 +12,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -37,6 +30,7 @@ import com.gora.vpn.data.model.VpnConnectionState
 import com.gora.vpn.data.model.VpnStats
 import com.gora.vpn.ui.theme.JetBrainsMonoFontFamily
 import com.gora.vpn.ui.components.GoraCard
+import com.gora.vpn.ui.components.GoraScreenEnter
 import com.gora.vpn.ui.theme.LocalGoraColors
 import com.gora.vpn.ui.components.GoraTopBar
 import com.gora.vpn.ui.util.FormatUtils
@@ -71,109 +65,107 @@ fun NetworkQualityScreen(
             )
         }
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp)
-                .widthIn(max = 600.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+        GoraScreenEnter {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 20.dp)
+                    .widthIn(max = 600.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                MetricBox(
-                    label = "Availability",
-                    value = when {
-                        !isConnected -> "Disconnected"
-                        stats.connectivityCheck == ConnectivityCheckStatus.VERIFIED -> "Verified"
-                        stats.connectivityCheck == ConnectivityCheckStatus.CHECKING -> "Checking"
-                        else -> "Degraded"
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-                MetricBox(
-                    label = "Endpoint RTT",
-                    value = stats.latencyMs?.let { "$it ms" } ?: "—",
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                MetricBox(
-                    label = "Downlink",
-                    value = if (isConnected) "${FormatUtils.formatBytes(stats.rxRateBytesPerSec)}/s" else "—",
-                    modifier = Modifier.weight(1f)
-                )
-                MetricBox(
-                    label = "Uplink",
-                    value = if (isConnected) "${FormatUtils.formatBytes(stats.txRateBytesPerSec)}/s" else "—",
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            // In-memory trend chart (download & upload)
-            GoraCard {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Live Session Trend (in-memory only)", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = if (stats.history.isEmpty()) "No samples yet — connect to observe traffic" else "${stats.history.size} samples captured",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    MetricBox(
+                        label = "Availability",
+                        value = when {
+                            !isConnected -> "Disconnected"
+                            stats.connectivityCheck == ConnectivityCheckStatus.VERIFIED -> "Verified"
+                            stats.connectivityCheck == ConnectivityCheckStatus.CHECKING -> "Checking"
+                            else -> "Degraded"
+                        },
+                        modifier = Modifier.weight(1f)
                     )
-                    Spacer(Modifier.height(12.dp))
-                    val rxColor = goraColors.connected
-                    val txColor = goraColors.warning
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(120.dp)
-                    ) {
-                        val samples = stats.history
-                        if (samples.size < 2) {
-                            drawLine(
-                                color = rxColor.copy(alpha = 0.25f),
-                                start = Offset(0f, size.height / 2),
-                                end = Offset(size.width, size.height / 2),
-                                strokeWidth = 2f
-                            )
-                            return@Canvas
-                        }
-                        val maxVal = samples.maxOf { maxOf(it.rxBytesPerSec, it.txBytesPerSec) }.coerceAtLeast(1024L).toFloat()
-                        val stepX = size.width / (samples.size - 1).coerceAtLeast(1)
-                        val rxPath = Path()
-                        val txPath = Path()
-                        samples.forEachIndexed { idx, s ->
-                            val x = idx * stepX
-                            val ry = size.height - (s.rxBytesPerSec / maxVal) * size.height * 0.9f
-                            val ty = size.height - (s.txBytesPerSec / maxVal) * size.height * 0.9f
-                            if (idx == 0) {
-                                rxPath.moveTo(x, ry); txPath.moveTo(x, ty)
-                            } else {
-                                rxPath.lineTo(x, ry); txPath.lineTo(x, ty)
+                    MetricBox(
+                        label = "Endpoint RTT",
+                        value = stats.latencyMs?.let { "$it ms" } ?: "—",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    MetricBox(
+                        label = "Downlink",
+                        value = if (isConnected) "${FormatUtils.formatBytes(stats.rxRateBytesPerSec)}/s" else "—",
+                        modifier = Modifier.weight(1f)
+                    )
+                    MetricBox(
+                        label = "Uplink",
+                        value = if (isConnected) "${FormatUtils.formatBytes(stats.txRateBytesPerSec)}/s" else "—",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                // In-memory trend chart (download & upload)
+                GoraCard {
+                    Column(modifier = Modifier.padding(20.dp)) {
+                        Text("Live Session Trend (in-memory only)", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = if (stats.history.isEmpty()) "No samples yet — connect to observe traffic" else "${stats.history.size} samples captured",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        val rxColor = goraColors.connected
+                        val txColor = goraColors.warning
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(140.dp)
+                        ) {
+                            val samples = stats.history
+                            if (samples.size < 2) {
+                                drawLine(
+                                    color = rxColor.copy(alpha = 0.25f),
+                                    start = Offset(0f, size.height / 2),
+                                    end = Offset(size.width, size.height / 2),
+                                    strokeWidth = 2f
+                                )
+                                return@Canvas
                             }
+                            val maxVal = samples.maxOf { maxOf(it.rxBytesPerSec, it.txBytesPerSec) }.coerceAtLeast(1024L).toFloat()
+                            val stepX = size.width / (samples.size - 1).coerceAtLeast(1)
+                            val rxPath = Path()
+                            val txPath = Path()
+                            samples.forEachIndexed { idx, s ->
+                                val x = idx * stepX
+                                val ry = size.height - (s.rxBytesPerSec / maxVal) * size.height * 0.9f
+                                val ty = size.height - (s.txBytesPerSec / maxVal) * size.height * 0.9f
+                                if (idx == 0) {
+                                    rxPath.moveTo(x, ry); txPath.moveTo(x, ty)
+                                } else {
+                                    rxPath.lineTo(x, ry); txPath.lineTo(x, ty)
+                                }
+                            }
+                            drawPath(rxPath, color = rxColor, style = Stroke(width = 3.5f))
+                            drawPath(txPath, color = txColor, style = Stroke(width = 2.5f))
                         }
-                        drawPath(rxPath, color = rxColor, style = Stroke(width = 3.5f))
-                        drawPath(txPath, color = txColor, style = Stroke(width = 2.5f))
                     }
                 }
-            }
 
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-                color = colors.surfaceVariant.copy(alpha = 0.35f)
-            ) {
-                Text(
-                    text = "Packet loss and PMTU counters are unavailable in WireGuard/libbox mode by design. Quality history stays in memory only and is cleared when the app closes.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                    modifier = Modifier.padding(16.dp)
-                )
+                GoraCard {
+                    Text(
+                        text = "Packet loss and PMTU counters are unavailable in WireGuard/libbox mode by design. Quality history stays in memory only and is cleared when the app closes.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(20.dp)
+                    )
+                }
             }
         }
     }
@@ -182,12 +174,12 @@ fun NetworkQualityScreen(
 @Composable
 private fun MetricBox(label: String, value: String, modifier: Modifier = Modifier) {
     GoraCard(modifier = modifier) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(4.dp))
+        Column(modifier = Modifier.padding(20.dp)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 value,
-                style = MaterialTheme.typography.titleMedium.copy(fontFamily = JetBrainsMonoFontFamily),
+                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = JetBrainsMonoFontFamily),
                 color = MaterialTheme.colorScheme.onSurface
             )
         }
