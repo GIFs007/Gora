@@ -75,6 +75,12 @@ import com.gora.vpn.data.model.SplitTunnelMode
 import com.gora.vpn.data.model.TunnelEngine
 import com.gora.vpn.data.model.WarpAccount
 import com.gora.vpn.monetization.EntitlementState
+import com.gora.vpn.ui.components.GoraActionRow
+import com.gora.vpn.ui.components.GoraCard
+import com.gora.vpn.ui.components.GoraDivider
+import com.gora.vpn.ui.components.GoraScreenTitle
+import com.gora.vpn.ui.components.GoraSectionHeader
+import com.gora.vpn.ui.components.GoraSwitchRow
 import com.gora.vpn.ui.components.SplitTunnelSheet
 import com.gora.vpn.ui.theme.JetBrainsMonoFontFamily
 import com.gora.vpn.ui.theme.LocalGoraColors
@@ -132,14 +138,10 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .widthIn(max = 640.dp),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                Text(
-                    text = stringResource(R.string.settings_title),
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = colors.onBackground
-                )
+                GoraScreenTitle(title = stringResource(R.string.settings_title))
             }
 
             // Gora Pro (Remove ads) — external checkout + offline Ed25519 license code
@@ -173,7 +175,7 @@ fun SettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
+                            .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -207,10 +209,11 @@ fun SettingsScreen(
                                 )
                             }
                         }
-                        Icon(
-                            imageVector = Icons.Rounded.VerifiedUser,
-                            contentDescription = null,
-                            tint = if (account?.isWarpPlus == true) goraColors.connected else colors.primary
+                        com.gora.vpn.ui.components.GoraIconTile(
+                            icon = Icons.Rounded.VerifiedUser,
+                            tint = if (account?.isWarpPlus == true) goraColors.connected else colors.primary,
+                            size = 40.dp,
+                            iconSize = 20.dp
                         )
                     }
                     CardDivider()
@@ -301,7 +304,7 @@ fun SettingsScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.setting_mtu),
@@ -422,7 +425,7 @@ fun SettingsScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
@@ -453,7 +456,7 @@ fun SettingsScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
@@ -584,32 +587,17 @@ fun SettingsScreen(
 
 @Composable
 private fun SectionLabel(text: String) {
-    Text(
-        text = text.uppercase(),
-        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 6.dp, bottom = 6.dp)
-    )
+    GoraSectionHeader(text = text)
 }
 
 @Composable
 private fun SettingsCard(content: @Composable () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, LocalGoraColors.current.cardBorder)
-    ) {
-        Column { content() }
-    }
+    GoraCard { content() }
 }
 
 @Composable
 private fun CardDivider() {
-    HorizontalDivider(
-        color = LocalGoraColors.current.cardBorder.copy(alpha = 0.7f),
-        modifier = Modifier.padding(horizontal = 14.dp)
-    )
+    GoraDivider()
 }
 
 @Composable
@@ -621,39 +609,14 @@ private fun SettingsSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = MaterialTheme.colorScheme
-    Row(
+    GoraSwitchRow(
+        icon = icon,
+        title = title,
+        subtitle = subtitle,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
         modifier = modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = colors.primary,
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = colors.onSurface
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant
-            )
-        }
-        Spacer(modifier = Modifier.width(10.dp))
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange
-        )
-    }
+    )
 }
 
 @Composable
@@ -664,41 +627,13 @@ private fun SettingsActionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = MaterialTheme.colorScheme
-    Row(
+    GoraActionRow(
+        icon = icon,
+        title = title,
+        subtitle = subtitle,
+        onClick = onClick,
         modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = colors.primary,
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = colors.onSurface
-            )
-            if (subtitle != null) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant
-                )
-            }
-        }
-        Icon(
-            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-            contentDescription = null,
-            tint = colors.onSurfaceVariant
-        )
-    }
+    )
 }
 
 @Composable
@@ -727,6 +662,7 @@ private fun WarpPlusLicenseDialog(
         confirmButton = {
             Button(
                 onClick = { onApply(key) },
+                shape = MaterialTheme.shapes.medium,
                 enabled = key.trim().length >= 10,
                 modifier = Modifier.testTag("license_apply_button")
             ) {
