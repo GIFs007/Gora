@@ -1,22 +1,22 @@
-// Gora MASQUE engine (experimental, step 2).
-//
-// This crate is the home of Gora's Rust MASQUE (HTTP/3 CONNECT-IP) engine
-// for Cloudflare WARP. It is a standalone crate, NOT yet a member of any
-// workspace. It is wired into the Android build only via the documented
-// cargo-ndk steps in README.md, and into the connect flow only through
-// `MasqueEngine` (see `app/src/main/java/com/gora/vpn/vpn/MasqueEngine.kt`).
-//
-// Protocol (own implementation, guided by the public protocol constants in
-// Usque's `usque-transport` crate, MIT, see NOTICE.md — no Usque code is
-// copied): QUIC (quiche) + HTTP/3 extended CONNECT to
-// `engage.cloudflareclient.com:443`, `:authority cloudflareaccess.com`,
-// `:protocol cf-connect-ip`, `capsule-protocol: ?1`, IP packets carried as
-// HTTP/3 datagrams (RFC 9297 CONNECT-IP). Authentication is mTLS with a
-// P-256 client certificate issued for the WARP account (the "MASQUE
-// identity"); Gora's WireGuard Curve25519 keys cannot authenticate this
-// connection, so the identity must be enrolled first (step 3) and is passed
-// in the profile JSON as PEM. Without it the engine returns
-// ERROR_NO_IDENTITY and Kotlin falls back to WireGuard.
+# Gora MASQUE engine (experimental, step 2).
+#
+# This crate is the home of Gora's Rust MASQUE (HTTP/3 CONNECT-IP) engine
+# for Cloudflare WARP. It is a standalone crate, NOT yet a member of any
+# workspace. It is wired into the Android build only via the documented
+# cargo-ndk steps in README.md, and into the connect flow only through
+# `MasqueEngine` (see `app/src/main/java/com/gora/vpn/vpn/MasqueEngine.kt`).
+#
+# Protocol (own implementation, guided by the public protocol constants in
+# Usque's `usque-transport` crate, MIT, see NOTICE.md — no Usque code is
+# copied): QUIC (quiche) + HTTP/3 extended CONNECT to
+# `engage.cloudflareclient.com:443`, `:authority cloudflareaccess.com`,
+# `:protocol cf-connect-ip`, `capsule-protocol: ?1`, IP packets carried as
+# HTTP/3 datagrams (RFC 9297 CONNECT-IP). Authentication is mTLS with a
+# P-256 client certificate issued for the WARP account (the "MASQUE
+# identity"); Gora's WireGuard Curve25519 keys cannot authenticate this
+# connection, so the identity must be enrolled first (step 3) and is passed
+# in the profile JSON as PEM. Without it the engine returns
+# ERROR_NO_IDENTITY and Kotlin falls back to WireGuard.
 [package]
 name = "gora-masque-engine"
 version = "0.2.0"
