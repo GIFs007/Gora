@@ -21,6 +21,7 @@ import com.gora.vpn.data.model.DnsTransport
 import com.gora.vpn.data.model.EndpointEntry
 import com.gora.vpn.data.model.RoutingRule
 import com.gora.vpn.data.model.SplitTunnelMode
+import com.gora.vpn.data.model.TunnelEngine
 import com.gora.vpn.data.model.TunStack
 import com.gora.vpn.data.model.WarpAccount
 import com.squareup.moshi.Moshi
@@ -59,6 +60,7 @@ class GoraPreferences(private val context: Context) {
         val DNS_MODE = stringPreferencesKey("dns_mode")
         val DNS_TRANSPORT = stringPreferencesKey("dns_transport")
         val AD_BLOCK = booleanPreferencesKey("ad_block_enabled")
+        val TUNNEL_ENGINE = stringPreferencesKey("tunnel_engine")
         val TUN_ENABLED = booleanPreferencesKey("tun_enabled")
         val TUN_STACK = stringPreferencesKey("tun_stack")
         val SOCKS_ENABLED = booleanPreferencesKey("socks_proxy_enabled")
@@ -102,6 +104,7 @@ class GoraPreferences(private val context: Context) {
             dnsTransport = DnsTransport.fromId(prefs[Keys.DNS_TRANSPORT]),
             adBlockEnabled = prefs[Keys.AD_BLOCK] ?: true,
             tunEnabled = prefs[Keys.TUN_ENABLED] ?: true,
+            tunnelEngine = TunnelEngine.fromId(prefs[Keys.TUNNEL_ENGINE]),
             tunStack = TunStack.fromId(prefs[Keys.TUN_STACK]),
             socksProxyEnabled = prefs[Keys.SOCKS_ENABLED] ?: true,
             socksProxyPort = (prefs[Keys.SOCKS_PORT] ?: 10808).coerceIn(1024, 65535),
@@ -179,6 +182,10 @@ class GoraPreferences(private val context: Context) {
 
     suspend fun setAdBlockEnabled(enabled: Boolean) {
         context.goraDataStore.edit { it[Keys.AD_BLOCK] = enabled }
+    }
+
+    suspend fun setTunnelEngine(engine: TunnelEngine) {
+        context.goraDataStore.edit { it[Keys.TUNNEL_ENGINE] = engine.id }
     }
 
     suspend fun setTunEnabled(enabled: Boolean) {

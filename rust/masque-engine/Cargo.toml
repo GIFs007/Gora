@@ -1,0 +1,33 @@
+# Gora MASQUE engine (experimental, step 1: skeleton only).
+#
+# This crate is the future home of Gora's Rust MASQUE (HTTP/3 CONNECT-IP)
+# engine for Cloudflare WARP. It is a standalone crate, NOT yet a member of
+# any workspace and NOT yet wired into the Android build or the connect flow.
+# The real engine (step 2) will be based on the design of Usque's
+# `usque-transport` / `usque-android` crates (MIT, see NOTICE.md) — quiche
+# for QUIC/HTTP-3, a smoltcp user-space netstack for the TUN data plane, and
+# a JNI boundary modelled on Usque's `NativeEngine` API. No Usque code is
+# copied in this step: this file only declares the crate and the JNI
+# entry-point signatures the Kotlin side will call.
+[package]
+name = "gora-masque-engine"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Experimental Rust MASQUE (HTTP/3 CONNECT-IP) engine for Gora (skeleton)"
+
+[lib]
+name = "gora_masque"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = "0.22.4"
+libc = "0.2"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1.47", features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
+
+[profile.release]
+lto = "thin"
+panic = "abort"
+strip = "symbols"

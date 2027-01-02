@@ -39,6 +39,7 @@ import com.gora.vpn.data.model.RoutingRule
 import com.gora.vpn.data.model.RuleAction
 import com.gora.vpn.data.model.RuleMatchType
 import com.gora.vpn.data.model.SplitTunnelMode
+import com.gora.vpn.data.model.TunnelEngine
 import com.gora.vpn.data.model.TunStack
 import com.gora.vpn.data.model.VpnConnectionState
 import com.gora.vpn.data.model.VpnStats
@@ -543,6 +544,9 @@ class GoraViewModel(
     fun removeCustomEndpoint(address: String) { viewModelScope.launch { repo.removeCustomEndpoint(address) } }
     fun setTunEnabled(enabled: Boolean) { viewModelScope.launch { prefs.setTunEnabled(enabled); reloadIfActive() } }
     fun setTunStack(stack: TunStack) { viewModelScope.launch { prefs.setTunStack(stack); reloadIfActive() } }
+    // MASQUE step 1: records the preference only. The connect flow does not
+    // read tunnelEngine yet, so no reload — WireGuard stays the active engine.
+    fun setTunnelEngine(engine: TunnelEngine) { viewModelScope.launch { prefs.setTunnelEngine(engine) } }
     fun setSocksProxy(enabled: Boolean, port: Int? = null) { viewModelScope.launch { prefs.setSocksProxy(enabled, port); reloadIfActive() } }
     fun setHttpProxy(enabled: Boolean, port: Int? = null) { viewModelScope.launch { prefs.setHttpProxy(enabled, port); reloadIfActive() } }
     fun setDnsTransport(transport: DnsTransport) { viewModelScope.launch { prefs.setDnsTransport(transport); reloadIfActive() } }

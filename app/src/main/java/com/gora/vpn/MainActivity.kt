@@ -548,6 +548,7 @@ private fun GoraRootApp(
                                 onLoadInstalledApps = viewModel::loadInstalledAppsIfNeeded,
                                 onSaveSplitTunnel = viewModel::saveSplitTunnel,
                                 onSetIpv6 = viewModel::setIpv6Enabled,
+                                onSetTunnelEngine = viewModel::setTunnelEngine,
                                 onSetMtu = viewModel::setMtu,
                                 onSetAutoBoot = viewModel::setAutoConnectOnBoot,
                                 onSetAutoWifi = viewModel::setAutoConnectUntrustedWifi,

@@ -72,6 +72,7 @@ import com.gora.vpn.data.model.AppThemeMode
 import com.gora.vpn.data.model.DnsMode
 import com.gora.vpn.data.model.InstalledAppInfo
 import com.gora.vpn.data.model.SplitTunnelMode
+import com.gora.vpn.data.model.TunnelEngine
 import com.gora.vpn.data.model.WarpAccount
 import com.gora.vpn.monetization.EntitlementState
 import com.gora.vpn.ui.components.DiagnosticsSheet
@@ -110,6 +111,7 @@ fun SettingsScreen(
     onLoadInstalledApps: () -> Unit,
     onSaveSplitTunnel: (SplitTunnelMode, Set<String>) -> Unit,
     onSetIpv6: (Boolean) -> Unit,
+    onSetTunnelEngine: (TunnelEngine) -> Unit,
     onSetMtu: (Int) -> Unit,
     onSetAutoBoot: (Boolean) -> Unit,
     onSetAutoWifi: (Boolean) -> Unit,
@@ -283,6 +285,20 @@ fun SettingsScreen(
                         checked = settings.ipv6Enabled,
                         onCheckedChange = onSetIpv6,
                         modifier = Modifier.testTag("ipv6_toggle")
+                    )
+                    CardDivider()
+                    // MASQUE engine (experimental, step 1): records the
+                    // preference only. The connect flow still uses WireGuard
+                    // until the Rust engine is implemented in step 2.
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.SettingsEthernet,
+                        title = stringResource(R.string.setting_masque_engine),
+                        subtitle = stringResource(R.string.setting_masque_engine_desc),
+                        checked = settings.tunnelEngine == TunnelEngine.MASQUE,
+                        onCheckedChange = { enabled ->
+                            onSetTunnelEngine(if (enabled) TunnelEngine.MASQUE else TunnelEngine.WIREGUARD)
+                        },
+                        modifier = Modifier.testTag("masque_engine_toggle")
                     )
                     CardDivider()
                     Column(
