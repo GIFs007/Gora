@@ -24,6 +24,19 @@
     <string name="conn_step_connecting">Connecting</string>
     <string name="conn_step_verifying">Verifying</string>
     <string name="conn_step_connected">Connected</string>
+    <!-- Connection analysis box (expandable, on the steps card) -->
+    <string name="conn_analysis_title">Connection details</string>
+    <string name="conn_analysis_now">Current step</string>
+    <string name="conn_analysis_doing">Doing now</string>
+    <string name="conn_analysis_endpoint">Endpoint</string>
+    <string name="conn_analysis_engine">Engine</string>
+    <string name="conn_analysis_tried">Endpoints tried</string>
+    <string name="conn_analysis_unreachable">unreachable</string>
+    <string name="conn_analysis_why_failed">Why it failed</string>
+    <string name="conn_analysis_open_diagnostics">Open diagnostics log</string>
+    <string name="conn_analysis_expand">Show details</string>
+    <string name="conn_analysis_collapse">Hide details</string>
+    <string name="conn_analysis_close">Close</string>
 
     <!-- Connectivity Self-Test -->
     <string name="conn_check_idle">Ready</string>

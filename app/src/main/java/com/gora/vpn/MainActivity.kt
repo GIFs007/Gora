@@ -361,280 +361,307 @@ private fun GoraRootApp(
         return
     }
 
-    // Full-screen subpages (hide bottom nav bar per FR-UI-01)
-    when (subpage) {
-        GoraSubpage.PAYWALL -> {
-            GoraScreenEnter {
-                PaywallScreen(
-                    entitlement = entitlement,
-                    errorCode = licenseError,
-                    onBack = { subpage = GoraSubpage.NONE },
-                    onOpenCheckout = { viewModel.openExternalUrl(activity, AppConfig.checkoutUrl) },
-                    onActivateCode = viewModel::activateLicenseCode,
-                    onClearError = viewModel::clearLicenseError
-                )
-            }
-            return
-        }
-        GoraSubpage.ACCOUNTS -> {
-            GoraScreenEnter {
-                AccountsScreen(
-                    account = account,
-                    onBack = { subpage = GoraSubpage.NONE },
-                    onRotateKeys = viewModel::rotateKeys,
-                    onApplyLicense = viewModel::applyWarpPlusLicense,
-                    onImportConfigJson = { importLauncher.launch(arrayOf("application/json", "*/*")) },
-                    onExportConfigJson = { exportLauncher.launch("config.json") },
-                    onStartZeroTrustLogin = { team -> viewModel.startZeroTrustLogin(activity, team) }
-                )
-            }
-            return
-        }
-        GoraSubpage.NODES -> {
-            BackHandler { subpage = GoraSubpage.NONE }
-            GoraScreenEnter {
-                Scaffold(
-                    contentWindowInsets = WindowInsets.safeDrawing,
-                    containerColor = MaterialTheme.colorScheme.background
-                ) { pad ->
-                    ServersScreen(
-                        endpoints = endpoints,
-                        settings = settings,
-                        scanState = scanState,
-                        premiumCountdownSeconds = premiumCountdown,
-                        customEndpointError = customEndpointError,
-                        nativeAd = nativeAd,
-                        isRewardedLoading = isRewardedLoading,
-                        onScanAll = viewModel::scanEndpoints,
-                        onSelectAuto = viewModel::selectAutoEndpoint,
-                        onSelectEndpoint = viewModel::selectEndpoint,
-                        onAddCustomEndpoint = viewModel::addCustomEndpoint,
-                        onClearCustomError = viewModel::clearCustomEndpointError,
-                        onRemoveCustomEndpoint = viewModel::removeCustomEndpoint,
-                        onWatchRewardedAd = viewModel::watchRewardedAdToUnlock,
+    // Full-screen subpages (hide bottom nav bar per FR-UI-01).
+    // Directional, like the tab transitions: entering a subpage slides
+    // forward (in from the right), going back to the main tabs slides
+    // backward (in from the left) — never the wrong way.
+    AnimatedContent(
+        targetState = subpage,
+        transitionSpec = {
+            val forward = initialState == GoraSubpage.NONE || targetState != GoraSubpage.NONE
+            (fadeIn(animationSpec = tween(260)) +
+                slideInHorizontally(
+                    animationSpec = tween(260),
+                    initialOffsetX = { if (forward) it / 8 else -it / 8 }
+                )) togetherWith
+                (fadeOut(animationSpec = tween(200)) +
+                    slideOutHorizontally(
+                        animationSpec = tween(200),
+                        targetOffsetX = { if (forward) -it / 8 else it / 8 }
+                    ))
+        },
+        label = "subpageTransition",
+        modifier = Modifier.fillMaxSize()
+    ) { page ->
+        when (page) {
+            GoraSubpage.PAYWALL -> {
+                GoraScreenEnter {
+                    PaywallScreen(
+                        entitlement = entitlement,
+                        errorCode = licenseError,
                         onBack = { subpage = GoraSubpage.NONE },
-                        modifier = Modifier.padding(pad)
+                        onOpenCheckout = { viewModel.openExternalUrl(activity, AppConfig.checkoutUrl) },
+                        onActivateCode = viewModel::activateLicenseCode,
+                        onClearError = viewModel::clearLicenseError
                     )
                 }
             }
-            return
-        }
-        GoraSubpage.NETWORK_QUALITY -> {
-            GoraScreenEnter {
-                NetworkQualityScreen(
-                    connectionState = connectionState,
-                    stats = stats,
-                    onBack = { subpage = GoraSubpage.NONE }
-                )
+            GoraSubpage.ACCOUNTS -> {
+                GoraScreenEnter {
+                    AccountsScreen(
+                        account = account,
+                        onBack = { subpage = GoraSubpage.NONE },
+                        onRotateKeys = viewModel::rotateKeys,
+                        onApplyLicense = viewModel::applyWarpPlusLicense,
+                        onImportConfigJson = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+                        onExportConfigJson = { exportLauncher.launch("config.json") },
+                        onStartZeroTrustLogin = { team -> viewModel.startZeroTrustLogin(activity, team) }
+                    )
+                }
             }
-            return
-        }
-        GoraSubpage.ABOUT -> {
-            GoraScreenEnter {
-                AboutScreen(
-                    onBack = { subpage = GoraSubpage.NONE },
-                    onOpenUrl = { url -> viewModel.openExternalUrl(activity, url) },
-                    onClearAllData = {
-                        subpage = GoraSubpage.NONE
-                        viewModel.clearAllData(activity)
+            GoraSubpage.NODES -> {
+                BackHandler { subpage = GoraSubpage.NONE }
+                GoraScreenEnter {
+                    Scaffold(
+                        contentWindowInsets = WindowInsets.safeDrawing,
+                        containerColor = MaterialTheme.colorScheme.background
+                    ) { pad ->
+                        ServersScreen(
+                            endpoints = endpoints,
+                            settings = settings,
+                            scanState = scanState,
+                            premiumCountdownSeconds = premiumCountdown,
+                            customEndpointError = customEndpointError,
+                            nativeAd = nativeAd,
+                            isRewardedLoading = isRewardedLoading,
+                            onScanAll = viewModel::scanEndpoints,
+                            onSelectAuto = viewModel::selectAutoEndpoint,
+                            onSelectEndpoint = viewModel::selectEndpoint,
+                            onAddCustomEndpoint = viewModel::addCustomEndpoint,
+                            onClearCustomError = viewModel::clearCustomEndpointError,
+                            onRemoveCustomEndpoint = viewModel::removeCustomEndpoint,
+                            onWatchRewardedAd = viewModel::watchRewardedAdToUnlock,
+                            onBack = { subpage = GoraSubpage.NONE },
+                            modifier = Modifier.padding(pad)
+                        )
                     }
-                )
+                }
             }
-            return
-        }
-        GoraSubpage.DIAGNOSTICS -> {
-            GoraScreenEnter {
-                DiagnosticsScreen(
-                    logs = diagnosticEntries,
-                    settings = settings,
-                    stats = stats,
-                    account = account,
-                    masqueIdentityCached = masqueIdentityCached,
-                    onBack = { subpage = GoraSubpage.NONE },
-                    onCopy = viewModel::copyDiagnosticsLogs,
-                    onShare = { viewModel.shareDiagnosticsLogs(activity) },
-                    onClear = viewModel::clearLogs
-                )
+            GoraSubpage.NETWORK_QUALITY -> {
+                GoraScreenEnter {
+                    NetworkQualityScreen(
+                        connectionState = connectionState,
+                        stats = stats,
+                        onBack = { subpage = GoraSubpage.NONE }
+                    )
+                }
             }
-            return
-        }
-        GoraSubpage.NONE -> Unit
-    }
+            GoraSubpage.ABOUT -> {
+                GoraScreenEnter {
+                    AboutScreen(
+                        onBack = { subpage = GoraSubpage.NONE },
+                        onOpenUrl = { url -> viewModel.openExternalUrl(activity, url) },
+                        onClearAllData = {
+                            subpage = GoraSubpage.NONE
+                            viewModel.clearAllData(activity)
+                        }
+                    )
+                }
+            }
+            GoraSubpage.DIAGNOSTICS -> {
+                GoraScreenEnter {
+                    DiagnosticsScreen(
+                        logs = diagnosticEntries,
+                        settings = settings,
+                        stats = stats,
+                        account = account,
+                        masqueIdentityCached = masqueIdentityCached,
+                        onBack = { subpage = GoraSubpage.NONE },
+                        onCopy = viewModel::copyDiagnosticsLogs,
+                        onShare = { viewModel.shareDiagnosticsLogs(activity) },
+                        onClear = viewModel::clearLogs
+                    )
+                }
+            }
+            GoraSubpage.NONE -> {
+                BackHandler(enabled = currentTab != GoraTab.HOME) {
+                    currentTab = GoraTab.HOME
+                }
 
-    BackHandler(enabled = currentTab != GoraTab.HOME) {
-        currentTab = GoraTab.HOME
-    }
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val useNavRail = maxWidth >= 600.dp
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useNavRail = maxWidth >= 600.dp
-
-        Scaffold(
-            contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            containerColor = MaterialTheme.colorScheme.background
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                Row(modifier = Modifier.fillMaxSize()) {
-                    if (useNavRail) {
-                        NavigationRail(
-                            modifier = Modifier.fillMaxHeight(),
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                    Scaffold(
+                        contentWindowInsets = WindowInsets.safeDrawing,
+                        snackbarHost = { SnackbarHost(snackbarHostState) },
+                        containerColor = MaterialTheme.colorScheme.background
+                    ) { innerPadding ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding)
                         ) {
-                            GoraTab.entries.forEach { tab ->
-                                val selected = currentTab == tab
-                                NavigationRailItem(
-                                    selected = selected,
-                                    colors = NavigationRailItemDefaults.colors(
-                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                                        selectedTextColor = MaterialTheme.colorScheme.primary
-                                    ),
-                                    onClick = {
+                            Row(modifier = Modifier.fillMaxSize()) {
+                                if (useNavRail) {
+                                    NavigationRail(
+                                        modifier = Modifier.fillMaxHeight(),
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                                    ) {
+                                        GoraTab.entries.forEach { tab ->
+                                            val selected = currentTab == tab
+                                            NavigationRailItem(
+                                                selected = selected,
+                                                colors = NavigationRailItemDefaults.colors(
+                                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                                    selectedTextColor = MaterialTheme.colorScheme.primary
+                                                ),
+                                                onClick = {
+                                                    currentTab = tab
+                                                    if (tab == GoraTab.SETTINGS) viewModel.refreshBatteryExemption()
+                                                },
+                                                icon = {
+                                                    Icon(
+                                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                        contentDescription = tab.label
+                                                    )
+                                                },
+                                                label = { Text(tab.label) },
+                                                modifier = Modifier.testTag("nav_${tab.route}")
+                                            )
+                                        }
+                                    }
+                                }
+
+                                AnimatedContent(
+                                    targetState = currentTab,
+                                    transitionSpec = {
+                                        // Directional: a later tab slides in from the
+                                        // right, an earlier tab from the left — so
+                                        // going back (e.g. Profiles → Home) never
+                                        // animates forward.
+                                        val forward = targetState.ordinal > initialState.ordinal
+                                        (fadeIn(animationSpec = tween(260)) +
+                                            slideInHorizontally(
+                                                animationSpec = tween(260),
+                                                initialOffsetX = { if (forward) it / 10 else -it / 10 }
+                                            )) togetherWith
+                                            (fadeOut(animationSpec = tween(200)) +
+                                                slideOutHorizontally(
+                                                    animationSpec = tween(200),
+                                                    targetOffsetX = { if (forward) -it / 10 else it / 10 }
+                                                ))
+                                    },
+                                    label = "tabTransition",
+                                    modifier = Modifier.weight(1f)
+                                ) { tab ->
+                                    when (tab) {
+                                        GoraTab.HOME -> HomeScreen(
+                                            connectionState = connectionState,
+                                            stats = stats,
+                                            settings = settings,
+                                            account = account,
+                                            sessionSeconds = sessionSeconds,
+                                            onToggleVpn = { viewModel.onToggleVpn() },
+                                            onSwitchNextNode = viewModel::switchToNextNode,
+                                            onRefreshTrace = viewModel::refreshExitTrace,
+                                            onOpenServers = { subpage = GoraSubpage.NODES },
+                                            onOpenRules = { currentTab = GoraTab.PROXY },
+                                            onToggleTun = { viewModel.setTunEnabled(!settings.tunEnabled) },
+                                            onToggleSocks = { viewModel.setSocksProxy(!settings.socksProxyEnabled) },
+                                            onToggleHttp = { viewModel.setHttpProxy(!settings.httpProxyEnabled) },
+                                            onToggleAdBlock = { viewModel.setAdBlockEnabled(!settings.adBlockEnabled) },
+                                            onCopyText = viewModel::copyToClipboard,
+                                            onCopyDiagnostics = viewModel::copyDiagnosticsLogs,
+                                            onShareDiagnostics = { viewModel.shareDiagnosticsLogs(activity) },
+                                            onOpenDiagnostics = {
+                                                viewModel.refreshMasqueIdentityCached()
+                                                subpage = GoraSubpage.DIAGNOSTICS
+                                            },
+                                            canRequestAds = canRequestAds,
+                                            isProActive = entitlement.removeAds
+                                        )
+
+                                        GoraTab.PROFILES -> ProfilesScreen(
+                                            scenes = specState.scenes,
+                                            activeSceneId = specState.activeSceneId,
+                                            activeAccount = account,
+                                            canRequestAds = canRequestAds,
+                                            isProActive = entitlement.removeAds,
+                                            suppressAdForError = false,
+                                            onUseScene = viewModel::useScene,
+                                            onSaveScene = viewModel::saveScene,
+                                            onDeleteScene = viewModel::deleteScene,
+                                            onOpenAccounts = { subpage = GoraSubpage.ACCOUNTS },
+                                            onOpenNodes = { subpage = GoraSubpage.NODES }
+                                        )
+
+                                        GoraTab.PROXY -> RulesScreen(
+                                            settings = settings,
+                                            onSetTunEnabled = viewModel::setTunEnabled,
+                                            onSetTunStack = viewModel::setTunStack,
+                                            onSetSocksProxy = viewModel::setSocksProxy,
+                                            onSetHttpProxy = viewModel::setHttpProxy,
+                                            onSetDnsTransport = viewModel::setDnsTransport,
+                                            onSetAdBlock = viewModel::setAdBlockEnabled,
+                                            onSaveChainProxy = viewModel::saveChainProxy,
+                                            onAddRule = viewModel::addRoutingRule,
+                                            onToggleRule = viewModel::toggleRoutingRule,
+                                            onRemoveRule = viewModel::removeRoutingRule,
+                                            onCopyAddress = viewModel::copyToClipboard
+                                        )
+
+                                        GoraTab.SETTINGS -> SettingsScreen(
+                                            settings = settings,
+                                            account = account,
+                                            entitlement = entitlement,
+                                            privacyOptionsRequired = privacyOptionsRequired,
+                                            hideFromRecents = specState.hideFromRecents,
+                                            autoCheckUpdates = specState.autoCheckUpdates,
+                                            isBatteryExempted = isBatteryExempted,
+                                            installedApps = installedApps,
+                                            onOpenPaywall = { subpage = GoraSubpage.PAYWALL },
+                                            onShowPrivacyOptions = { viewModel.showPrivacyOptions(activity) },
+                                            onOpenAccounts = { subpage = GoraSubpage.ACCOUNTS },
+                                            onOpenNetworkQuality = { subpage = GoraSubpage.NETWORK_QUALITY },
+                                            onOpenDiagnostics = {
+                                                viewModel.refreshMasqueIdentityCached()
+                                                subpage = GoraSubpage.DIAGNOSTICS
+                                            },
+                                            onOpenAbout = { subpage = GoraSubpage.ABOUT },
+                                            onSetHideFromRecents = { hide -> viewModel.setHideFromRecents(activity, hide) },
+                                            onSetAutoCheckUpdates = viewModel::setAutoCheckUpdates,
+                                            onCheckUpdatesNow = { viewModel.checkForUpdates(silentOnFailure = false) },
+                                            onRequestAddTile = { viewModel.requestAddQuickSettingsTile(activity) },
+                                            onApplyWarpPlusLicense = viewModel::applyWarpPlusLicense,
+                                            onRotateKeys = viewModel::rotateKeys,
+                                            onSetDnsMode = viewModel::setDnsMode,
+                                            onSetKillSwitch = viewModel::setKillSwitch,
+                                            onOpenVpnSettings = {
+                                                runCatching { context.startActivity(viewModel.buildVpnSettingsIntent()) }
+                                            },
+                                            onLoadInstalledApps = viewModel::loadInstalledAppsIfNeeded,
+                                            onSaveSplitTunnel = viewModel::saveSplitTunnel,
+                                            onSetIpv6 = viewModel::setIpv6Enabled,
+                                            onSetTunnelEngine = viewModel::setTunnelEngine,
+                                            onSetMtu = viewModel::setMtu,
+                                            onSetAutoBoot = viewModel::setAutoConnectOnBoot,
+                                            onSetAutoWifi = viewModel::setAutoConnectUntrustedWifi,
+                                            onRequestBatteryExemption = {
+                                                runCatching { context.startActivity(viewModel.buildBatteryOptimizationIntent()) }
+                                            },
+                                            onSetThemeMode = viewModel::setThemeMode,
+                                            onSetAccentColor = viewModel::setAccentColor,
+                                            onSetLanguage = viewModel::setLanguage
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (!useNavRail) {
+                                MinimalBottomNavBar(
+                                    currentTab = currentTab,
+                                    onSelectTab = { tab ->
                                         currentTab = tab
                                         if (tab == GoraTab.SETTINGS) viewModel.refreshBatteryExemption()
                                     },
-                                    icon = {
-                                        Icon(
-                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                            contentDescription = tab.label
-                                        )
-                                    },
-                                    label = { Text(tab.label) },
-                                    modifier = Modifier.testTag("nav_${tab.route}")
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
                                 )
                             }
                         }
                     }
-
-                    AnimatedContent(
-                        targetState = currentTab,
-                        transitionSpec = {
-                            (fadeIn(animationSpec = tween(260)) +
-                                slideInHorizontally(
-                                    animationSpec = tween(260),
-                                    initialOffsetX = { it / 10 }
-                                )) togetherWith
-                                (fadeOut(animationSpec = tween(200)) +
-                                    slideOutHorizontally(
-                                        animationSpec = tween(200),
-                                        targetOffsetX = { -it / 10 }
-                                    ))
-                        },
-                        label = "tabTransition",
-                        modifier = Modifier.weight(1f)
-                    ) { tab ->
-                        when (tab) {
-                            GoraTab.HOME -> HomeScreen(
-                                connectionState = connectionState,
-                                stats = stats,
-                                settings = settings,
-                                account = account,
-                                sessionSeconds = sessionSeconds,
-                                onToggleVpn = { viewModel.onToggleVpn() },
-                                onSwitchNextNode = viewModel::switchToNextNode,
-                                onRefreshTrace = viewModel::refreshExitTrace,
-                                onOpenServers = { subpage = GoraSubpage.NODES },
-                                onOpenRules = { currentTab = GoraTab.PROXY },
-                                onToggleTun = { viewModel.setTunEnabled(!settings.tunEnabled) },
-                                onToggleSocks = { viewModel.setSocksProxy(!settings.socksProxyEnabled) },
-                                onToggleHttp = { viewModel.setHttpProxy(!settings.httpProxyEnabled) },
-                                onToggleAdBlock = { viewModel.setAdBlockEnabled(!settings.adBlockEnabled) },
-                                onCopyText = viewModel::copyToClipboard,
-                                canRequestAds = canRequestAds,
-                                isProActive = entitlement.removeAds
-                            )
-
-                            GoraTab.PROFILES -> ProfilesScreen(
-                                scenes = specState.scenes,
-                                activeSceneId = specState.activeSceneId,
-                                activeAccount = account,
-                                canRequestAds = canRequestAds,
-                                isProActive = entitlement.removeAds,
-                                suppressAdForError = false,
-                                onUseScene = viewModel::useScene,
-                                onSaveScene = viewModel::saveScene,
-                                onDeleteScene = viewModel::deleteScene,
-                                onOpenAccounts = { subpage = GoraSubpage.ACCOUNTS },
-                                onOpenNodes = { subpage = GoraSubpage.NODES }
-                            )
-
-                            GoraTab.PROXY -> RulesScreen(
-                                settings = settings,
-                                onSetTunEnabled = viewModel::setTunEnabled,
-                                onSetTunStack = viewModel::setTunStack,
-                                onSetSocksProxy = viewModel::setSocksProxy,
-                                onSetHttpProxy = viewModel::setHttpProxy,
-                                onSetDnsTransport = viewModel::setDnsTransport,
-                                onSetAdBlock = viewModel::setAdBlockEnabled,
-                                onSaveChainProxy = viewModel::saveChainProxy,
-                                onAddRule = viewModel::addRoutingRule,
-                                onToggleRule = viewModel::toggleRoutingRule,
-                                onRemoveRule = viewModel::removeRoutingRule,
-                                onCopyAddress = viewModel::copyToClipboard
-                            )
-
-                            GoraTab.SETTINGS -> SettingsScreen(
-                                settings = settings,
-                                account = account,
-                                entitlement = entitlement,
-                                privacyOptionsRequired = privacyOptionsRequired,
-                                hideFromRecents = specState.hideFromRecents,
-                                autoCheckUpdates = specState.autoCheckUpdates,
-                                isBatteryExempted = isBatteryExempted,
-                                installedApps = installedApps,
-                                onOpenPaywall = { subpage = GoraSubpage.PAYWALL },
-                                onShowPrivacyOptions = { viewModel.showPrivacyOptions(activity) },
-                                onOpenAccounts = { subpage = GoraSubpage.ACCOUNTS },
-                                onOpenNetworkQuality = { subpage = GoraSubpage.NETWORK_QUALITY },
-                                onOpenDiagnostics = {
-                                    viewModel.refreshMasqueIdentityCached()
-                                    subpage = GoraSubpage.DIAGNOSTICS
-                                },
-                                onOpenAbout = { subpage = GoraSubpage.ABOUT },
-                                onSetHideFromRecents = { hide -> viewModel.setHideFromRecents(activity, hide) },
-                                onSetAutoCheckUpdates = viewModel::setAutoCheckUpdates,
-                                onCheckUpdatesNow = { viewModel.checkForUpdates(silentOnFailure = false) },
-                                onRequestAddTile = { viewModel.requestAddQuickSettingsTile(activity) },
-                                onApplyWarpPlusLicense = viewModel::applyWarpPlusLicense,
-                                onRotateKeys = viewModel::rotateKeys,
-                                onSetDnsMode = viewModel::setDnsMode,
-                                onSetKillSwitch = viewModel::setKillSwitch,
-                                onOpenVpnSettings = {
-                                    runCatching { context.startActivity(viewModel.buildVpnSettingsIntent()) }
-                                },
-                                onLoadInstalledApps = viewModel::loadInstalledAppsIfNeeded,
-                                onSaveSplitTunnel = viewModel::saveSplitTunnel,
-                                onSetIpv6 = viewModel::setIpv6Enabled,
-                                onSetTunnelEngine = viewModel::setTunnelEngine,
-                                onSetMtu = viewModel::setMtu,
-                                onSetAutoBoot = viewModel::setAutoConnectOnBoot,
-                                onSetAutoWifi = viewModel::setAutoConnectUntrustedWifi,
-                                onRequestBatteryExemption = {
-                                    runCatching { context.startActivity(viewModel.buildBatteryOptimizationIntent()) }
-                                },
-                                onSetThemeMode = viewModel::setThemeMode,
-                                onSetAccentColor = viewModel::setAccentColor,
-                                onSetLanguage = viewModel::setLanguage
-                            )
-                        }
-                    }
-                }
-
-                if (!useNavRail) {
-                    MinimalBottomNavBar(
-                        currentTab = currentTab,
-                        onSelectTab = { tab ->
-                            currentTab = tab
-                            if (tab == GoraTab.SETTINGS) viewModel.refreshBatteryExemption()
-                        },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                    )
                 }
             }
         }
