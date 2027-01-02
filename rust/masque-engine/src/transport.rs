@@ -294,14 +294,25 @@ fn run_transport(
     let mut conn = quiche::connect(Some(profile.sni()), &scid, local, peer, &mut quic_config)
         .map_err(|e| EngineError::new(ERROR_HANDSHAKE, format!("QUIC connect failed: {e:?}")))?;
 
+    // Build the HTTP/3 config now, but do NOT create the HTTP/3
+    // connection yet. quiche's `h3::Connection::with_transport` returns
+    // `InternalError` unless the QUIC connection is already established
+    // (or in early data) — it checks `conn.is_established()` first
+    // (quiche `h3/mod.rs`, `with_transport`). Calling it here,
+    // immediately after `quiche::connect` and before a single handshake
+    // packet has been exchanged, fails instantly with "HTTP/3 setup
+    // failed: InternalError (code -102)" — the exact failure seen on
+    // Wi-Fi 1 and SIM in v1.0.21. The H3 connection is created lazily
+    // inside the loop below, once `is_established()`. The ALPN itself
+    // is fine (`h3`, set in `build_quic_config`); the failure was
+    // ordering, not negotiation.
     let mut h3_config = h3::Config::new()
         .map_err(|e| EngineError::new(ERROR_HANDSHAKE, format!("HTTP/3 config failed: {e:?}")))?;
     h3_config.enable_extended_connect(true);
     h3_config.set_qpack_max_table_capacity(0);
     h3_config.set_qpack_blocked_streams(0);
     h3_config.set_max_field_section_size(16 * 1024);
-    let mut h3_conn = h3::Connection::with_transport(&mut conn, &h3_config)
-        .map_err(|e| EngineError::new(ERROR_HANDSHAKE, format!("HTTP/3 setup failed: {e:?}")))?;
+    let mut h3_conn: Option<h3::Connection> = None;
 
     let mut buf = vec![0u8; 65535];
     let mut out = vec![0u8; 65535];
@@ -347,90 +358,118 @@ fn run_transport(
             }
         }
 
-        // Send the CONNECT-IP request once the handshake is established.
-        if conn.is_established() && request_stream.is_none() {
-            match h3_conn.send_request(&mut conn, &connect_headers(), false) {
-                Ok(stream_id) => {
-                    request_stream = Some(stream_id);
-                    set_status_shared(status, "connect-ip", "");
+        // Create the HTTP/3 connection once the QUIC handshake has
+        // completed (see the note where `h3_config` was built: calling
+        // `with_transport` earlier returns InternalError). Log the
+        // negotiated ALPN so a future failure names it.
+        if h3_conn.is_none() && conn.is_established() {
+            let alpn = String::from_utf8_lossy(conn.application_proto()).into_owned();
+            match h3::Connection::with_transport(&mut conn, &h3_config) {
+                Ok(c) => {
+                    set_status_shared(status, "h3", &format!("ALPN {alpn}"));
+                    h3_conn = Some(c);
                 }
-                Err(h3::Error::StreamBlocked) => {}
                 Err(e) => {
                     return Err(EngineError::new(
                         ERROR_HANDSHAKE,
-                        format!("send CONNECT-IP request failed: {e:?}"),
+                        format!("HTTP/3 setup failed: {e:?} (negotiated ALPN: {alpn:?})"),
                     ));
+                }
+            }
+        }
+
+        // Send the CONNECT-IP request once the handshake is established.
+        if conn.is_established() && request_stream.is_none() {
+            if let Some(h3_conn) = h3_conn.as_mut() {
+                match h3_conn.send_request(&mut conn, &connect_headers(), false) {
+                    Ok(stream_id) => {
+                        request_stream = Some(stream_id);
+                        set_status_shared(status, "connect-ip", "");
+                    }
+                    Err(h3::Error::StreamBlocked) => {}
+                    Err(e) => {
+                        return Err(EngineError::new(
+                            ERROR_HANDSHAKE,
+                            format!("send CONNECT-IP request failed: {e:?}"),
+                        ));
+                    }
                 }
             }
         }
 
         // Process HTTP/3 events: 2xx on the CONNECT stream means accepted;
         // Data on it carries CONNECT-IP capsules (e.g. ADDRESS_ASSIGN).
-        loop {
-            match h3_conn.poll(&mut conn) {
-                Ok((stream_id, h3::Event::Headers { list, .. })) => {
-                    if Some(stream_id) == request_stream {
-                        let status_code = list
-                            .iter()
-                            .find(|h| h.name() == b":status")
-                            .and_then(|h| std::str::from_utf8(h.value()).ok())
-                            .unwrap_or("");
-                        if status_code.starts_with('2') {
-                            accepted = true;
-                            // Ask the relay to assign tunnel addresses
-                            // (ADDRESS_REQUEST capsule, empty = any address).
-                            let capsule = encode_capsule(CAPSULE_ADDRESS_REQUEST, &[]);
-                            let _ = h3_conn.send_body(&mut conn, stream_id, &capsule, false);
-                        } else {
-                            return Err(EngineError::new(
-                                ERROR_HANDSHAKE,
-                                format!("CONNECT-IP rejected: HTTP {status_code}"),
-                            ));
+        if let Some(h3_conn) = h3_conn.as_mut() {
+            loop {
+                match h3_conn.poll(&mut conn) {
+                    Ok((stream_id, h3::Event::Headers { list, .. })) => {
+                        if Some(stream_id) == request_stream {
+                            let status_code = list
+                                .iter()
+                                .find(|h| h.name() == b":status")
+                                .and_then(|h| std::str::from_utf8(h.value()).ok())
+                                .unwrap_or("");
+                            if status_code.starts_with('2') {
+                                accepted = true;
+                                // Ask the relay to assign tunnel addresses
+                                // (ADDRESS_REQUEST capsule, empty = any address).
+                                let capsule = encode_capsule(CAPSULE_ADDRESS_REQUEST, &[]);
+                                let _ = h3_conn.send_body(&mut conn, stream_id, &capsule, false);
+                            } else {
+                                return Err(EngineError::new(
+                                    ERROR_HANDSHAKE,
+                                    format!("CONNECT-IP rejected: HTTP {status_code}"),
+                                ));
+                            }
                         }
                     }
-                }
-                Ok((stream_id, h3::Event::Data)) => {
-                    if Some(stream_id) == request_stream {
-                        drain_stream_capsules(&mut h3_conn, &mut conn, stream_id, status);
+                    Ok((stream_id, h3::Event::Data)) => {
+                        if Some(stream_id) == request_stream {
+                            drain_stream_capsules(h3_conn, &mut conn, stream_id, status);
+                        }
                     }
-                }
-                Ok((_stream_id, h3::Event::Finished)) => {
-                    if accepted {
-                        return Err(EngineError::new(ERROR_TUNNEL, "CONNECT-IP stream finished"));
+                    Ok((_stream_id, h3::Event::Finished)) => {
+                        if accepted {
+                            return Err(EngineError::new(ERROR_TUNNEL, "CONNECT-IP stream finished"));
+                        }
                     }
-                }
-                Ok((_stream_id, _event)) => {}
-                Err(h3::Error::Done) => break,
-                Err(e) => {
-                    return Err(EngineError::new(ERROR_HANDSHAKE, format!("HTTP/3 poll failed: {e:?}")));
+                    Ok((_stream_id, _event)) => {}
+                    Err(h3::Error::Done) => break,
+                    Err(e) => {
+                        return Err(EngineError::new(ERROR_HANDSHAKE, format!("HTTP/3 poll failed: {e:?}")));
+                    }
                 }
             }
         }
 
         // Tunnel is usable once CONNECT is accepted and the peer allows
         // HTTP/3 datagrams.
-        if accepted && !handshake_done && h3_conn.dgram_enabled_by_peer(&conn) {
-            handshake_done = true;
-            set_status_shared(status, "connected", &peer.to_string());
-            // Signal nativeStart NOW: the tunnel is up. The pump loop
-            // below keeps running; its later shutdown must not overwrite
-            // this success (finish_handshake is first-result-only).
-            finish_handshake(handshake, Ok(()));
-            return pump_loop(
-                profile.mtu,
-                &mut conn,
-                &mut h3_conn,
-                request_stream.expect("CONNECT stream"),
-                &socket,
-                &mut buf,
-                &mut out,
-                &tun_rx,
-                &mut outbound,
-                &write_handle,
-                status,
-                cancel,
-                local,
-            );
+        if accepted && !handshake_done {
+            if let Some(h3_conn) = h3_conn.as_mut() {
+                if h3_conn.dgram_enabled_by_peer(&conn) {
+                    handshake_done = true;
+                    set_status_shared(status, "connected", &peer.to_string());
+                    // Signal nativeStart NOW: the tunnel is up. The pump loop
+                    // below keeps running; its later shutdown must not overwrite
+                    // this success (finish_handshake is first-result-only).
+                    finish_handshake(handshake, Ok(()));
+                    return pump_loop(
+                        profile.mtu,
+                        &mut conn,
+                        h3_conn,
+                        request_stream.expect("CONNECT stream"),
+                        &socket,
+                        &mut buf,
+                        &mut out,
+                        &tun_rx,
+                        &mut outbound,
+                        &write_handle,
+                        status,
+                        cancel,
+                        local,
+                    );
+                }
+            }
         }
 
         // Flush QUIC packets.
@@ -668,6 +707,13 @@ fn build_quic_config(
     config.set_initial_max_stream_data_uni(1_000_000);
     config.set_max_recv_udp_payload_size(1350);
     config.set_max_send_udp_payload_size(1350);
+    // QUIC DATAGRAMs (RFC 9221) are disabled by default in quiche.
+    // CONNECT-IP carries IP packets as DATAGRAMs, and the H3 layer only
+    // advertises H3_DATAGRAM when the QUIC connection has them enabled,
+    // so without this the tunnel could never carry traffic: `dgram_send`
+    // would return Done forever and `dgram_enabled_by_peer` would never
+    // become true. Queues match quiche's own client example (1000/1000).
+    config.enable_dgram(true, 1000, 1000);
     Ok(config)
 }
 
