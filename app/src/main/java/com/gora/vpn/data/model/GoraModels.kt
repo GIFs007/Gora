@@ -92,6 +92,15 @@ enum class DnsTransport(val id: String, val label: String) {
     }
 }
 
+enum class TunnelEngine(val id: String, val label: String) {
+    WIREGUARD("wireguard", "WireGuard"),
+    MASQUE("masque", "MASQUE (experimental)");
+
+    companion object {
+        fun fromId(id: String?): TunnelEngine = entries.firstOrNull { it.id == id } ?: WIREGUARD
+    }
+}
+
 enum class TunStack(val id: String, val label: String) {
     GVISOR("gvisor", "gVisor"),
     MIXED("mixed", "Mixed"),
@@ -288,6 +297,7 @@ data class AppSettings(
     val dnsTransport: DnsTransport = DnsTransport.DOH,
     val adBlockEnabled: Boolean = true,
     val tunEnabled: Boolean = true,
+    val tunnelEngine: TunnelEngine = TunnelEngine.WIREGUARD,
     val tunStack: TunStack = TunStack.GVISOR,
     val socksProxyEnabled: Boolean = true,
     val socksProxyPort: Int = 10808,
