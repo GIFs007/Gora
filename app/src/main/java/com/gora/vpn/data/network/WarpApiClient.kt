@@ -202,8 +202,10 @@ class WarpApiClient {
         publicKey: String
     ): WarpAccount {
         val root = JSONObject(raw)
-        val deviceId = root.getString("id")
-        val token = root.getString("token")
+        val deviceId = root.optString("id").takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("WARP registration response has no device id")
+        val token = root.optString("token").takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("WARP registration response has no token")
         val accountObj = root.optJSONObject("account")
         val accountType = accountObj?.optString("account_type", "free") ?: "free"
         val license = accountObj?.optString("license", "")?.takeIf { it.isNotBlank() }
