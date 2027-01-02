@@ -212,6 +212,26 @@ data class WarpAccount(
             accountType.equals("team", ignoreCase = true)
 
     /**
+     * Tunnel (TUN) addresses as bare numeric IPs, without any CIDR
+     * prefix. Registration stores them with a prefix (`172.16.0.2/32`,
+     * `.../128`) and accounts saved by older versions keep that form —
+     * but `VpnService.Builder.addAddress()` parses its argument with
+     * `InetAddresses.parseNumericAddress()`, which throws
+     * `IllegalArgumentException("Not a numeric address: 172.16.0.2/32")`
+     * on a CIDR string. That exact crash killed every MASQUE start in
+     * v1.0.18 (`MASQUE start threw: Not a numeric address: 172.16.0.2/32`).
+     * Always use these two properties — never [ipv4]/[ipv6] directly —
+     * for anything parsed as an address. (sing-box is the one consumer
+     * that wants CIDR, and `SingBoxConfigFactory` re-adds the prefix
+     * itself when it is missing.)
+     */
+    val plainIpv4: String
+        get() = ipv4.substringBefore('/').trim()
+
+    val plainIpv6: String
+        get() = ipv6.substringBefore('/').trim()
+
+    /**
      * Extracts Cloudflare WARP's 3-byte `reserved` (`client_id`) array required in
      * WireGuard packet headers. Missing these bytes causes Cloudflare to silently drop
      * packets ("connected, no internet").

@@ -54,13 +54,16 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.net.Inet4Address
+import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 import kotlin.math.min
 
@@ -108,6 +111,15 @@ class GoraVpnService : VpnService() {
     private var connectedAtMs = 0L
 
     private var activeEndpoint: String = ""
+    /**
+     * v1.0.19: the `engage.cloudflareclient.com` endpoint resolved via
+     * DNS for this connect session (see [resolveEngageEndpoint]), if
+     * resolution succeeded. Kept so WireGuard failover
+     * ([GoraRepository.buildFallbackCandidates]) can try the
+     * DNS-resolved address first instead of only the hardcoded anycast
+     * IPs. Cleared on a fresh user Connect tap ([resetConnectSession]).
+     */
+    private var dnsResolvedEngageEndpoint: String? = null
     private var lastInterfaceName: String = ""
     private var lastNetworkHandle: Long = -1L
     private var reconnectAttempt = 0
@@ -345,6 +357,7 @@ class GoraVpnService : VpnService() {
         failedEndpointsInSession.clear()
         connectStartedAtMs = 0L
         masqueAutoFailoverTried = false
+        dnsResolvedEngageEndpoint = null
         pendingSessionReset = true
     }
 
@@ -403,7 +416,10 @@ class GoraVpnService : VpnService() {
             val next = repo.buildFallbackCandidates(
                 excludeAddresses = failedEndpointsInSession,
                 allowPremium = settings.isPremiumPoolUnlocked,
-                maxCandidates = 1
+                maxCandidates = 1,
+                // v1.0.19: same as auto-failover — the DNS-resolved engage
+                // address is a valid next node when it has not failed yet.
+                preferredEndpoint = dnsResolvedEngageEndpoint
             ).firstOrNull() ?: run {
                 failedEndpointsInSession.clear()
                 "162.159.192.1:4500"
@@ -695,16 +711,33 @@ class GoraVpnService : VpnService() {
                 "(${if (hadCachedIdentity) "cached" else "freshly enrolled"})"
         )
         return try {
+            // v1.0.19: Builder.addAddress() needs BARE numeric IPs — the
+            // stored account addresses used to carry a CIDR prefix
+            // ("172.16.0.2/32"), which Android rejects with
+            // "Not a numeric address: 172.16.0.2/32" and killed every
+            // MASQUE start in v1.0.18 before the TUN was even built.
+            // WarpAccount.plainIpv4/plainIpv6 strip the prefix, so this
+            // also heals accounts saved by older versions. (The Rust
+            // engine takes no local address at all — profile.rs carries
+            // only host/port/mtu — so there is nothing to strip on the
+            // native side; the crash was entirely here, in Kotlin.)
+            val tunV4 = account.plainIpv4
+            val tunV6 = account.plainIpv6
             val builder = Builder().apply {
                 setSession("Gora MASQUE")
                 setMtu(settings.mtu.coerceIn(1200, 1420))
                 runCatching { setUnderlyingNetworks(null) }
-                if (account.ipv4.isNotBlank()) addAddress(account.ipv4, 32)
-                if (settings.ipv6Enabled && account.ipv6.isNotBlank()) addAddress(account.ipv6, 128)
+                if (tunV4.isNotBlank()) addAddress(tunV4, 32)
+                if (settings.ipv6Enabled && tunV6.isNotBlank()) addAddress(tunV6, 128)
                 addRoute("0.0.0.0", 0)
                 if (settings.ipv6Enabled) addRoute("::", 0)
                 addDnsServer("1.1.1.1")
             }
+            VpnStateHub.logEvent(
+                "MASQUE start: TUN ${tunV4.ifBlank { "(no IPv4)" }}/32" +
+                    (if (settings.ipv6Enabled && tunV6.isNotBlank()) " + $tunV6/128" else "") +
+                    " • relay engage.cloudflareclient.com:443 • mtu=${settings.mtu}"
+            )
             val pfd = builder.establish()
                 ?: run { VpnStateHub.logEvent("MASQUE: TUN establish returned null"); return false }
             val tunFd = pfd.detachFd()
@@ -891,7 +924,11 @@ class GoraVpnService : VpnService() {
                 val nextEndpoint = repo.buildFallbackCandidates(
                     excludeAddresses = failedEndpointsInSession,
                     allowPremium = settings.isPremiumPoolUnlocked,
-                    maxCandidates = 1
+                    maxCandidates = 1,
+                    // v1.0.19: try the DNS-resolved engage address before
+                    // the hardcoded anycast IPs when this session resolved
+                    // one (it is skipped automatically once it has failed).
+                    preferredEndpoint = dnsResolvedEngageEndpoint
                 ).firstOrNull()
                 if (nextEndpoint != null) {
                     VpnStateHub.logEvent(
@@ -1133,8 +1170,60 @@ class GoraVpnService : VpnService() {
             allowPremium = settings.isPremiumPoolUnlocked,
             excludeAddresses = failedEndpointsInSession
         )
+        // v1.0.19: on these networks every hardcoded anycast IP was
+        // unreachable (162.159.192.1/193.1 :2408/:4500/:500/:443) while
+        // Usque connected via engage.cloudflareclient.com:2408, so for a
+        // fresh AUTO pick resolve that hostname via DNS and dial the
+        // address the network itself returns. A previously verified
+        // working endpoint is never displaced by DNS, and when DNS fails
+        // or times out the hardcoded pick is used exactly as before.
+        // (Manual overrides and user-selected endpoints return above
+        // and are untouched by DNS.)
+        val lastWorking = repo.preferences.getLastWorkingEndpoint()
+        if (picked != lastWorking) {
+            val resolved = resolveEngageEndpoint()
+            if (resolved != null) {
+                dnsResolvedEngageEndpoint = resolved
+                VpnStateHub.logEvent(
+                    "Endpoint: DNS-resolved $ENGAGE_HOST → $resolved " +
+                        "(hardcoded fallback would have been $picked)"
+                )
+                return resolved
+            }
+        }
         VpnStateHub.logEvent("Endpoint: auto pickBestEndpoint → $picked")
         return picked
+    }
+
+    /**
+     * v1.0.19: resolve `engage.cloudflareclient.com` to an IPv4 address
+     * on the physical network's own DNS and return it as a
+     * `"<ip>:2408"` WireGuard endpoint — the address Usque connects
+     * through on networks where Gora's hardcoded anycast IPs
+     * (162.159.192.1 / 162.159.193.1) never answer. Returns null when
+     * DNS fails, times out ([ENGAGE_DNS_TIMEOUT_MS]) or answers IPv6
+     * only, so the caller falls back to the hardcoded endpoints.
+     * Only IPv4 is used: a bare IPv6 address would not survive the
+     * `host:port` parsing in [SingBoxConfigFactory].
+     */
+    private suspend fun resolveEngageEndpoint(): String? {
+        val ip = withTimeoutOrNull(ENGAGE_DNS_TIMEOUT_MS) {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    InetAddress.getAllByName(ENGAGE_HOST)
+                        .firstOrNull { it is Inet4Address }
+                        ?.hostAddress
+                }.getOrNull()
+            }
+        }
+        if (ip.isNullOrBlank()) {
+            VpnStateHub.logEvent(
+                "Endpoint: DNS resolution of $ENGAGE_HOST failed or timed out " +
+                    "(${ENGAGE_DNS_TIMEOUT_MS / 1000}s) — using hardcoded endpoints"
+            )
+            return null
+        }
+        return "$ip:$ENGAGE_PORT"
     }
 
     private fun updateStateAndNotify(state: VpnConnectionState, subtitle: String = "") {
@@ -1261,6 +1350,18 @@ class GoraVpnService : VpnService() {
         // the failover cap could cycle through endpoints forever; now a
         // session always ends in Connected or a real Error within ~2 min.
         const val TUNNEL_TOTAL_TIMEOUT_MS = 120_000L
+        // v1.0.19: the WARP endpoint host Usque connects through. Gora
+        // used to dial only hardcoded anycast IPs (162.159.192.1 /
+        // 162.159.193.1); on the user's networks every one of those was
+        // unreachable while Usque connected via this hostname, so the
+        // connect flow now resolves it via DNS first (see
+        // [GoraVpnService.resolveEngageEndpoint]) and only falls back to
+        // the hardcoded IPs when DNS itself fails.
+        const val ENGAGE_HOST = "engage.cloudflareclient.com"
+        const val ENGAGE_PORT = 2408
+        // DNS must never stall a connect: 3s, then the hardcoded
+        // endpoints are used exactly as before.
+        const val ENGAGE_DNS_TIMEOUT_MS = 3_000L
 
         const val ACTION_CONNECT = "com.gora.vpn.action.CONNECT"
         const val ACTION_DISCONNECT = "com.gora.vpn.action.DISCONNECT"

@@ -507,8 +507,19 @@ class WarpApiClient {
         val ipv4Raw = addresses.optString("v4", "172.16.0.2")
         val ipv6Raw = addresses.optString("v6", "2606:4700:110:8a36:df92:102a:9602:fa18")
 
-        val ipv4 = if (ipv4Raw.contains('/')) ipv4Raw else "$ipv4Raw/32"
-        val ipv6 = if (ipv6Raw.contains('/')) ipv6Raw else "$ipv6Raw/128"
+        // Store bare numeric IPs, never CIDR. Cloudflare answers plain
+        // IPs here, but the old code appended "/32" / "/128" — and that
+        // CIDR string then reached `VpnService.Builder.addAddress()`,
+        // which throws "Not a numeric address: 172.16.0.2/32" and killed
+        // every MASQUE start in v1.0.18. `substringBefore('/')` also
+        // normalizes the form if the server ever answers CIDR directly.
+        // sing-box still gets the prefix it wants: SingBoxConfigFactory
+        // re-adds "/32" / "/128" when building the WireGuard config.
+        // (Accounts saved by older versions may still hold CIDR strings,
+        // so callers that parse an address must use
+        // `WarpAccount.plainIpv4` / `plainIpv6`, which strip the prefix.)
+        val ipv4 = ipv4Raw.substringBefore('/').trim()
+        val ipv6 = ipv6Raw.substringBefore('/').trim()
 
         return WarpAccount(
             deviceId = deviceId,
@@ -583,26 +594,27 @@ class WarpApiClient {
 
     companion object {
         private const val BASE_URL = "https://api.cloudflareclient.com/v0a2158"
-        // All known WARP clients register only via api.cloudflareclient.com;
-        // engage.cloudflareclient.com is the WireGuard tunnel endpoint host,
-        // not a registration host, so it is deliberately not listed here.
-        // Extra version paths (v0a2223, v0a5641) are ones other clients use;
-        // they help if Cloudflare stops answering one version, but they
-        // cannot help if the host itself is reset by the network. That is
-        // why api.devices.cloudflare.com is listed below as a fallback host
-        // (the same host MASQUE enrollment already falls back to) — if
-        // every host is reset, the failure is reported as a reset so the
-        // user can switch networks.
+        // Registration host order (v1.0.19, from real v1.0.18 Diagnostics
+        // logs on three networks): every api.cloudflareclient.com host
+        // TIMED OUT (10s each, 40s wasted) and registration only
+        // succeeded via api.devices.cloudflare.com/v0a4471, on Wi-Fi and
+        // mobile data alike — so the devices host goes FIRST now and the
+        // cloudflareclient hosts are the fallback, not the other way
+        // round. All entries are kept: on a network that does not reset
+        // api.cloudflareclient.com the original hosts still work.
+        // engage.cloudflareclient.com is the WireGuard/MASQUE tunnel
+        // endpoint host, not a registration host, so it is deliberately
+        // not listed here. Extra version paths (v0a2223, v0a5641) are
+        // ones other clients use; they help if Cloudflare stops
+        // answering one version, but they cannot help if the host
+        // itself is reset by the network.
         private val REGISTRATION_URLS = listOf(
+            // Proven first: succeeded on all three of the user's networks.
+            "https://api.devices.cloudflare.com/v0a4471",
             "https://api.cloudflareclient.com/v0a2158",
             "https://api.cloudflareclient.com/v0a4005",
             "https://api.cloudflareclient.com/v0a2223",
             "https://api.cloudflareclient.com/v0a5641",
-            // Fallback host: this network resets api.cloudflareclient.com,
-            // so try api.devices.cloudflare.com too — the same fallback
-            // host MASQUE enrollment already uses. v0a4471 is Usque's
-            // confirmed pairing; v0a2158 mirrors the primary version.
-            "https://api.devices.cloudflare.com/v0a4471",
             "https://api.devices.cloudflare.com/v0a2158"
         )
         private const val TRACE_URL = "https://cloudflare.com/cdn-cgi/trace"

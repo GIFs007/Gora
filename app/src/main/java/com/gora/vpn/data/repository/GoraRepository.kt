@@ -269,7 +269,16 @@ class GoraRepository(
     suspend fun buildFallbackCandidates(
         excludeAddresses: Set<String>,
         allowPremium: Boolean,
-        maxCandidates: Int = 6
+        maxCandidates: Int = 6,
+        // v1.0.19: the engage.cloudflareclient.com address resolved via
+        // DNS for this connect session, if any. It goes first — on the
+        // user's networks the hardcoded anycast IPs below never answered
+        // while Usque connected via this hostname — but it is still
+        // subject to the same excludeAddresses guard, so a DNS-resolved
+        // endpoint that already failed in this session is never retried.
+        // The hardcoded list is unchanged and remains the fallback when
+        // DNS resolution failed (preferredEndpoint == null).
+        preferredEndpoint: String? = null
     ): List<String> {
         val lastWorking = preferences.getLastWorkingEndpoint()
         val all = endpointsFlow.first()
@@ -278,6 +287,9 @@ class GoraRepository(
         val candidates = LinkedHashSet<String>()
         if (!lastWorking.isNullOrBlank() && lastWorking !in excludeAddresses) {
             candidates.add(lastWorking)
+        }
+        if (!preferredEndpoint.isNullOrBlank() && preferredEndpoint !in excludeAddresses) {
+            candidates.add(preferredEndpoint)
         }
         // Cover distinct anycast subnets and UDP ports (2408, 4500, 500, 1701,
         // 443, 854) so restrictive Wi-Fi routers and mobile SIM carriers that
