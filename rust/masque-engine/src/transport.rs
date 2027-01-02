@@ -252,11 +252,22 @@ fn run_transport(
     use std::os::unix::io::AsRawFd;
 
     set_status_shared(status, "resolving", &profile.host);
+    // v1.0.21: the UDP socket below is IPv4-only ("0.0.0.0:0"), so only
+    // an IPv4 peer is usable. Taking `.next()` unfiltered could return an
+    // IPv6 address first (carrier DNS commonly answers AAAA first) and
+    // `quiche::connect` then fails at once with ERROR_HANDSHAKE (-102) —
+    // the instant failure seen on mobile data in v1.0.20. Prefer IPv4
+    // and fail clearly when DNS answers IPv6-only.
     let peer: SocketAddr = format!("{}:{}", profile.host, profile.port)
         .to_socket_addrs()
         .map_err(|e| EngineError::new(ERROR_NO_NETWORK, format!("cannot resolve {}: {e}", profile.host)))?
-        .next()
-        .ok_or_else(|| EngineError::new(ERROR_NO_NETWORK, format!("no address for {}", profile.host)))?;
+        .find(|a| a.is_ipv4())
+        .ok_or_else(|| {
+            EngineError::new(
+                ERROR_NO_NETWORK,
+                format!("no IPv4 address for {} (DNS may answer IPv6-only)", profile.host),
+            )
+        })?;
 
     let socket = UdpSocket::bind("0.0.0.0:0")
         .map_err(|e| EngineError::new(ERROR_NO_NETWORK, format!("cannot bind UDP socket: {e}")))?;
@@ -275,7 +286,7 @@ fn run_transport(
         .local_addr()
         .map_err(|e| EngineError::new(ERROR_NO_NETWORK, format!("UDP local addr failed: {e}")))?;
 
-    set_status_shared(status, "handshake", &profile.host);
+    set_status_shared(status, "handshake", &peer.to_string());
     let mut quic_config = build_quic_config(&identity)?;
     let mut scid = [0u8; 20];
     fill_random(&mut scid);
@@ -806,3 +817,4 @@ fn decode_varint(data: &[u8]) -> Option<(u64, usize)> {
     }
     Some((value, len))
 }
+

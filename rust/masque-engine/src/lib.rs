@@ -54,6 +54,26 @@ pub const ERROR_NOT_LINKED: jint = -1;
 /// starting again while one runs stops the old one first.
 static ENGINE: std::sync::Mutex<Option<EngineHandle>> = std::sync::Mutex::new(None);
 
+/// Last MASQUE start error (code + detail). After a failed start the
+/// engine slot is empty, so `nativeGetStatus` would otherwise only say
+/// "not-running" — v1.0.20 logged `MASQUE start failed (code=-102/-104):
+/// not-running` with the real reason (e.g. "QUIC connect failed" or
+/// "cannot resolve ...") discarded inside the dead transport thread.
+/// Keeping it here lets Kotlin log the specific failing step.
+static LAST_ERROR: std::sync::Mutex<Option<EngineError>> = std::sync::Mutex::new(None);
+
+fn record_last_error(e: &EngineError) {
+    if let Ok(mut slot) = LAST_ERROR.lock() {
+        *slot = Some(e.clone());
+    }
+}
+
+fn clear_last_error() {
+    if let Ok(mut slot) = LAST_ERROR.lock() {
+        *slot = None;
+    }
+}
+
 fn err_code(e: &EngineError) -> jint {
     e.code
 }
@@ -134,12 +154,16 @@ pub extern "system" fn Java_com_gora_vpn_vpn_MasqueEngine_nativeStartWithService
 
             let handle = match transport::start_engine(profile, tun_fd, protect) {
                 Ok(h) => h,
-                Err(e) => return Ok(err_code(&e)),
+                Err(e) => {
+                    record_last_error(&e);
+                    return Ok(err_code(&e));
+                }
             };
             let code = match handle.wait_handshake() {
                 Ok(()) => OK,
                 Err(e) => {
                     let code = err_code(&e);
+                    record_last_error(&e);
                     // Handshake failed: stop the engine so a retry starts clean
                     // (the transport thread would otherwise keep running).
                     handle.stop();
@@ -149,6 +173,7 @@ pub extern "system" fn Java_com_gora_vpn_vpn_MasqueEngine_nativeStartWithService
             if let Ok(mut slot) = ENGINE.lock() {
                 *slot = Some(handle);
             }
+            clear_last_error();
             Ok(code)
         })
         .into_outcome()
@@ -213,7 +238,16 @@ pub extern "system" fn Java_com_gora_vpn_vpn_MasqueEngine_nativeGetStatus<'calle
                 let s = handle.status();
                 format!("{}: {}", s.state, s.detail)
             }
-            None => "not-running".to_string(),
+            // No engine running: report the last start error (if any) so
+            // the Diagnostics log names the failing step instead of a
+            // bare "not-running".
+            None => match LAST_ERROR.lock() {
+                Ok(err_slot) => match err_slot.as_ref() {
+                    Some(e) => format!("not-running: {} (code {})", e.message, e.code),
+                    None => "not-running".to_string(),
+                },
+                Err(_) => "not-running".to_string(),
+            },
         },
         Err(_) => "unknown".to_string(),
     };
@@ -254,3 +288,4 @@ fn protect_fd(vm: &JavaVM, service: &Global<JObject<'static>>, fd: i32) -> bool 
     })
     .unwrap_or(false)
 }
+

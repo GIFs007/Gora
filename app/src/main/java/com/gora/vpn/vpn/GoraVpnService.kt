@@ -733,16 +733,31 @@ class GoraVpnService : VpnService() {
                 if (settings.ipv6Enabled) addRoute("::", 0)
                 addDnsServer("1.1.1.1")
             }
+            // v1.0.21: pass the already-resolved IPv4 relay address to
+            // Rust instead of the hostname. The Rust side resolved
+            // "engage.cloudflareclient.com" itself, after this TUN was
+            // established: on Wi-Fi 1 that lookup ran into the dead TUN
+            // (5s resolver timeout → ERROR_NO_NETWORK -104), and on
+            // mobile data it could answer IPv6 first, which the
+            // IPv4-only UDP socket cannot use (instant ERROR_HANDSHAKE
+            // -102 in v1.0.20). `endpoint` here is the "ip:port" from
+            // resolveEndpoint (IPv4-only by construction); SNI stays the
+            // hostname so TLS verification is unchanged. A non-IP
+            // endpoint (manual override) falls back to the hostname.
+            val relayIp = endpoint.substringBefore(":").takeIf {
+                it.split(".").size == 4 && it.all { c -> c.isDigit() || c == '.' }
+            } ?: ENGAGE_HOST
             VpnStateHub.logEvent(
                 "MASQUE start: TUN ${tunV4.ifBlank { "(no IPv4)" }}/32" +
                     (if (settings.ipv6Enabled && tunV6.isNotBlank()) " + $tunV6/128" else "") +
-                    " • relay engage.cloudflareclient.com:443 • mtu=${settings.mtu}"
+                    " • relay $relayIp:443 (SNI $ENGAGE_HOST) • mtu=${settings.mtu}"
             )
             val pfd = builder.establish()
                 ?: run { VpnStateHub.logEvent("MASQUE: TUN establish returned null"); return false }
             val tunFd = pfd.detachFd()
             val profileJson = JSONObject().apply {
-                put("host", "engage.cloudflareclient.com")
+                put("host", relayIp)
+                put("sni", ENGAGE_HOST)
                 put("port", 443)
                 put("mtu", settings.mtu)
                 put("device_id", account.deviceId)
@@ -1408,3 +1423,4 @@ class GoraVpnService : VpnService() {
         }
     }
 }
+
