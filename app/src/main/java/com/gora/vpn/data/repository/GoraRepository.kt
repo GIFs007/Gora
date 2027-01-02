@@ -15,10 +15,10 @@ import com.gora.vpn.data.network.WarpApiClient
 import com.gora.vpn.data.preferences.GoraPreferences
 import com.gora.vpn.data.scanner.EndpointScanner
 import com.gora.vpn.data.scanner.ScanProgress
+import com.gora.vpn.vpn.VpnStateHub
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
@@ -45,27 +45,38 @@ class GoraRepository(
     suspend fun getOrRegisterWarpAccount(): Result<WarpAccount> {
         val existing = preferences.getWarpAccount()
         if (existing != null) {
+            val missing = missingAccountFields(existing)
+            if (missing.isEmpty()) return Result.success(existing)
             // A saved account without the 3-byte client_id (reserved) makes
             // Cloudflare silently drop WireGuard packets ("connected, no
             // internet"), so it is unusable even if every other field is set.
-            val incomplete = existing.deviceId.isBlank() || existing.token.isBlank() ||
-                existing.privateKey.isBlank() || existing.publicKey.isBlank() ||
-                existing.peerPublicKey.isBlank() || existing.defaultEndpoint.isBlank() ||
-                existing.clientIdBase64.isNullOrBlank()
-            if (!incomplete) return Result.success(existing)
+            // Register fresh instead of reusing it, and name the missing
+            // fields in the Diagnostics log so a re-register is explainable.
+            VpnStateHub.logEvent(
+                "Saved WARP account incomplete (missing: ${missing.joinToString()}) — registering fresh"
+            )
             preferences.clearWarpAccount()
         }
-        // Registration can fail on one transient network blip; retry once
-        // after a short pause instead of failing the whole connect tap.
-        var lastError: Throwable? = null
-        repeat(2) { attempt ->
-            val registered = warpApi.registerDevice()
-            registered.onSuccess { preferences.saveWarpAccount(it) }
-            if (registered.isSuccess) return registered
-            lastError = registered.exceptionOrNull()
-            if (attempt == 0) delay(1000)
-        }
-        return Result.failure(lastError ?: IllegalStateException("WARP registration failed"))
+        // Retries with backoff and a hard per-call timeout live inside
+        // WarpApiClient.registerDevice(); one call here is enough and keeps
+        // the total wait bounded so the UI never sits on "Registering..."
+        // forever. (The old code repeated the whole registration twice here
+        // on top of the client's own URL loop, with no overall deadline.)
+        val registered = warpApi.registerDevice()
+        registered.onSuccess { preferences.saveWarpAccount(it) }
+        return registered
+    }
+
+    private fun missingAccountFields(account: WarpAccount): List<String> = buildList {
+        if (account.deviceId.isBlank()) add("device id")
+        if (account.token.isBlank()) add("token")
+        if (account.privateKey.isBlank()) add("private key")
+        if (account.publicKey.isBlank()) add("public key")
+        if (account.peerPublicKey.isBlank()) add("peer public key")
+        if (account.defaultEndpoint.isBlank()) add("endpoint")
+        if (account.ipv4.isBlank()) add("IPv4 address")
+        if (account.ipv6.isBlank()) add("IPv6 address")
+        if (account.clientIdBase64.isNullOrBlank()) add("client_id")
     }
 
     suspend fun rotateKeysAndReregister(): Result<WarpAccount> {
