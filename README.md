@@ -10,6 +10,27 @@
 
 ---
 
+## About
+
+**Gora** is an unofficial Android client for **Cloudflare WARP**.
+
+It gives you fast and private internet with one tap. **Gora** uses real **TUN VPN**, **WireGuard**, **encrypted DNS**, and **custom routing rules**.
+
+**Features**
+
+- **One-tap connect** with **Cloudflare WARP**
+- **Kill switch** and **always-on VPN**
+- **Per-app split tunneling**
+- **DNS modes**: **1.1.1.1**, **1.1.1.2**, **1.1.1.3**
+- **IPv6 toggle** and **MTU presets**
+- **Quick Settings Tile** and **auto-connect** on **untrusted Wi-Fi**
+
+**Disclaimer:** **Gora** is **not affiliated** with, **sponsored** by, or **endorsed** by **Cloudflare, Inc.** **Cloudflare**, **WARP**, and **Cloudflare One** are **trademarks** of **Cloudflare, Inc.**
+
+**Version:** 1.0.3
+
+---
+
 ## Key Features
 
 - **On-device WARP registration:** Generates a Curve25519 WireGuard keypair locally and registers anonymously with `api.cloudflareclient.com` (zero personal data, zero logging).
