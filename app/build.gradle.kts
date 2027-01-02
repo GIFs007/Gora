@@ -153,9 +153,17 @@ val buildMasqueEngine = tasks.register("buildMasqueEngine", Exec::class) {
     // step builds the .so here instead.
 }
 // Hook into every variant's native-libs merge so the .so is built before
-// packaging, for both debug and release.
-tasks.matching { it.name.startsWith("merge") && it.name.endsWith("NativeLibs") }
-    .configureEach { dependsOn(buildMasqueEngine) }
+// packaging, for both debug and release. BOTH merge*NativeLibs AND
+// merge*JniLibFolders must depend on it: AGP's MergeSourceSetFolders
+// (mergeReleaseJniLibFolders) reads app/src/main/jniLibs — which is
+// buildMasqueEngine's output — and Gradle 9.3 fails the build with an
+// implicit-dependency error if only merge*NativeLibs declares the
+// dependency (v1.0.13 run). An explicit dependsOn on both task families
+// satisfies the validation.
+tasks.matching {
+    it.name.startsWith("merge") &&
+        (it.name.endsWith("NativeLibs") || it.name.endsWith("JniLibFolders"))
+}.configureEach { dependsOn(buildMasqueEngine) }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
 // to match the convention used in Web projects.
