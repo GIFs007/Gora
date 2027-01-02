@@ -84,6 +84,7 @@ import com.gora.vpn.ui.GoraViewModel
 import com.gora.vpn.ui.UiFeedback
 import com.gora.vpn.ui.screens.AboutScreen
 import com.gora.vpn.ui.screens.AccountsScreen
+import com.gora.vpn.ui.screens.DiagnosticsScreen
 import com.gora.vpn.ui.screens.HomeScreen
 import com.gora.vpn.ui.screens.NetworkQualityScreen
 import com.gora.vpn.ui.screens.OnboardingScreen
@@ -115,7 +116,8 @@ private enum class GoraSubpage {
     NODES,
     PAYWALL,
     NETWORK_QUALITY,
-    ABOUT
+    ABOUT,
+    DIAGNOSTICS
 }
 
 class MainActivity : ComponentActivity() {
@@ -251,7 +253,8 @@ private fun GoraRootApp(
     val isBatteryExempted by viewModel.isBatteryExempted.collectAsStateWithLifecycle()
     val customEndpointError by viewModel.customEndpointError.collectAsStateWithLifecycle()
     val premiumCountdown by viewModel.premiumCountdownSeconds.collectAsStateWithLifecycle()
-    val diagnosticLogs by viewModel.diagnosticLogs.collectAsStateWithLifecycle()
+    val diagnosticEntries by viewModel.diagnosticEntries.collectAsStateWithLifecycle()
+    val masqueIdentityCached by viewModel.masqueIdentityCached.collectAsStateWithLifecycle()
     val importedFileName by viewModel.importedFileName.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(if (startOnProfiles) GoraTab.PROFILES else GoraTab.HOME) }
@@ -415,6 +418,20 @@ private fun GoraRootApp(
             )
             return
         }
+        GoraSubpage.DIAGNOSTICS -> {
+            DiagnosticsScreen(
+                logs = diagnosticEntries,
+                settings = settings,
+                stats = stats,
+                account = account,
+                masqueIdentityCached = masqueIdentityCached,
+                onBack = { subpage = GoraSubpage.NONE },
+                onCopy = viewModel::copyDiagnosticsLogs,
+                onShare = { viewModel.shareDiagnosticsLogs(activity) },
+                onClear = viewModel::clearLogs
+            )
+            return
+        }
         GoraSubpage.NONE -> Unit
     }
 
@@ -526,13 +543,14 @@ private fun GoraRootApp(
                                 autoCheckUpdates = specState.autoCheckUpdates,
                                 isBatteryExempted = isBatteryExempted,
                                 installedApps = installedApps,
-                                diagnosticLogs = diagnosticLogs,
-                                coreVersion = stats.coreVersion,
-                                onClearLogs = viewModel::clearLogs,
                                 onOpenPaywall = { subpage = GoraSubpage.PAYWALL },
                                 onShowPrivacyOptions = { viewModel.showPrivacyOptions(activity) },
                                 onOpenAccounts = { subpage = GoraSubpage.ACCOUNTS },
                                 onOpenNetworkQuality = { subpage = GoraSubpage.NETWORK_QUALITY },
+                                onOpenDiagnostics = {
+                                    viewModel.refreshMasqueIdentityCached()
+                                    subpage = GoraSubpage.DIAGNOSTICS
+                                },
                                 onOpenAbout = { subpage = GoraSubpage.ABOUT },
                                 onSetHideFromRecents = { hide -> viewModel.setHideFromRecents(activity, hide) },
                                 onSetAutoCheckUpdates = viewModel::setAutoCheckUpdates,
