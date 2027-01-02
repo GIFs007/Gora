@@ -1,16 +1,15 @@
 # Gora MASQUE engine (experimental)
 
-Step 2 of adding a Rust MASQUE engine to Gora (Android only).
-**Status: minimal real transport implemented, NOT yet proven.** The Rust
-side now implements a real QUIC + HTTP/3 CONNECT-IP transport
-(`src/transport.rs`, `src/tun.rs`, `src/profile.rs`) and the Kotlin side
+Step 3 of adding a Rust MASQUE engine to Gora (Android only).
+**Status: transport + identity enrollment implemented, NOT yet proven.**
+The Rust side implements a real QUIC + HTTP/3 CONNECT-IP transport
+(`src/transport.rs`, `src/tun.rs`, `src/profile.rs`), the Kotlin side
 wires it into the connect flow (`GoraVpnService.startMasqueTunnel`, with
-WireGuard fallback). **It has never been compiled or run** — there is no
-build environment in this workspace — and **it cannot connect yet**:
-the MASQUE connection authenticates with a P-256 client certificate
-(`masque_identity` in the profile JSON), which is only issued during
-MASQUE identity enrollment (step 3). Until enrollment lands, selecting
-MASQUE returns `ERROR_NO_IDENTITY` and the app falls back to WireGuard.
+WireGuard fallback), and step 3 enrolls the MASQUE identity the
+transport authenticates with (`MasqueIdentityManager` +
+`WarpApiClient.enrollMasqueIdentity`, profile `masque_identity`).
+**It has never been compiled or run** — there is no build environment
+in this workspace — so MASQUE is still unproven on a real device.
 WireGuard via sing-box (`libbox`) is still the default and only working
 tunnel; the MASQUE toggle in Settings is off by default.
 
@@ -129,27 +128,78 @@ NDK, wired into Gradle (see "Build wiring" below).
    (MASQUE falls back to WireGuard, but `System.loadLibrary` must not
    crash the app — it is already guarded in `MasqueEngine.kt`).
 
-## Step 3: MASQUE identity enrollment (the missing piece)
+## Step 3: MASQUE identity enrollment (implemented)
 
-Usque authenticates MASQUE with an mTLS client certificate: a P-256
-keypair generated on-device, with a certificate issued for the WARP
-account (see Usque `crates/usque-core/src/registration.rs` and
-`identity.rs`, MIT reference — read them, do not copy wholesale).
-Gora must add an enrollment step that, after WARP registration,
-generates the P-256 keypair, obtains the client certificate from
-Cloudflare, stores cert + key in the secure secret store
-(`SecureSecretStore`), and passes them as `masque_identity` in the
-profile JSON. Until that lands, MASQUE is a transport without
-credentials. The enrollment request/response format is the main thing
-step 3 must verify against Usque's registration code and, ideally, a
-real device test.
+Step 3 is done in Kotlin — no Usque code copied; the enrollment flow
+was verified against Usque's code (see below) and adapted into Gora's
+own classes.
+
+**Confirmed enrollment flow** (Usque
+`crates/usque-core/src/registration.rs` `RegistrationClient::enroll`,
+`identity.rs` `MasqueKeyPair`, MIT reference):
+- `PATCH https://api.cloudflareclient.com/v0a4471/reg/{device_id}`,
+  fallback host `https://api.devices.cloudflare.com/v0a4471/reg/{device_id}`
+- Bearer: the existing WARP account token (no new WARP registration)
+- Headers: `User-Agent: WARP for Android`,
+  `CF-Client-Version: a-6.35-4471` (Usque's confirmed pairing with API
+  version v0a4471), `Content-Type: application/json; charset=UTF-8`
+- Body: `{"key": base64(SPKI DER of the P-256 key),
+  "key_type": "secp256r1", "tunnel_type": "masque", "name": "Gora Android"}`
+- Response: `config.peers[0].public_key` is the PEM P-256 public key of
+  the MASQUE endpoint (the endpoint pin);
+  `config.interface.addresses` carries the assigned tunnel addresses.
+
+**Important correction to the step-2 plan:** Cloudflare does NOT issue
+a client certificate. Usque authenticates MASQUE with a **self-signed**
+P-256 client certificate generated locally from the enrolled private
+key (`h2.rs` `self_signed_certificate`: serial 0, empty subject/issuer,
+1-day validity, SHA256-with-ECDSA), while the enrolled endpoint pin is
+what authenticates the server side. Gora mirrors this:
+`MasqueIdentityManager.buildClientCertificatePem` (BouncyCastle)
+regenerates the self-signed cert fresh from the stored key on every
+MASQUE start, so a stored cert can never go stale.
+
+**Storage:** only the P-256 private key (PKCS#8 PEM) + endpoint pin +
+assigned addresses + enrollment time are stored, AES-256-GCM encrypted
+with a key held in the Android Keystore (`gora_masque_identity`), as
+Base64 ciphertext in DataStore (`masque_identity_encrypted`). The
+private key is never logged and never stored in plain text. (Note: the
+WARP WireGuard account itself is still stored unencrypted in DataStore
+by the pre-existing code — that is out of scope for this step.)
+
+**Lifecycle:** `GoraRepository.ensureMasqueIdentity` returns the stored
+identity when it belongs to the current WARP device id, and enrolls a
+fresh one otherwise. No periodic re-enrollment: the endpoint pin does
+not expire and the client cert is regenerated per start. The identity
+is cleared when the WARP account is cleared or rotated
+(`getOrRegisterWarpAccount` incomplete-account path,
+`rotateKeysAndReregister`). `GoraVpnService.startMasqueTunnel` enrolls
+first (log line "Enrolling MASQUE identity…", bounded by the
+registration client's 15s call timeout × retries) and falls back to
+WireGuard on any enrollment failure.
+
+**Known limits / not done:**
+- Enrollment talks to `api.cloudflareclient.com` — the same host the
+  user's network resets for WARP registration. If that host stays
+  reset, enrollment fails and MASQUE can never start on that network;
+  WireGuard fallback applies. (Usque registers + enrolls on the same
+  host, so this is a property of the protocol, not a Gora bug.)
+- The endpoint pin is carried in the profile
+  (`endpoint_pin_spki_pem`) but the step-2 transport does NOT verify
+  the peer certificate against it yet — peer verification is chain
+  verification only. Enforcing the pin is a step-4 item.
+- Never compiled or run: BouncyCastle cert building, the Keystore
+  AES/GCM envelope, and the enrollment HTTP call are all unproven
+  until the first real build + device test.
 
 ## Biggest remaining risks
 
 1. **Uncompiled code**: `quiche 0.30` / `boring 4` API drift and the
    BoringSSL CMake build on Android are the likeliest first failures.
-2. **Identity enrollment (step 3)** is a whole second protocol flow;
-   without it MASQUE can never connect, however good the transport is.
+2. **Identity enrollment (step 3)** is implemented but unproven: the
+   enrollment endpoint/fields were verified against Usque's code, but
+   no real device has ever run the PATCH, and enrollment hits the same
+   `api.cloudflareclient.com` host the user's network resets.
 3. **TUN fd ownership**: Rust `dup()`s the fd and Kotlin closes the
    original — if either side closes twice or the engine outlives the
    service, the fd can leak or the pump can read a dead fd.
