@@ -274,7 +274,17 @@ class GoraVpnService : VpnService() {
         try {
             ensureLibboxSetup()
 
-            // 1. Register or load WARP account (on-device Curve25519 keys, zero personal data)
+            // 1. Verify VPN consent first, before any slow network work, so a
+            // missing permission fails fast instead of after registration.
+            val settings = repo.preferences.getSettings()
+            if (settings.tunEnabled && prepare(this@GoraVpnService) != null) {
+                updateStateAndNotify(VpnConnectionState.Error(getString(R.string.vpn_permission_denied)))
+                stopForegroundSafely()
+                stopSelf()
+                return
+            }
+
+            // 2. Register or load WARP account (on-device Curve25519 keys, zero personal data)
             val existing = repo.preferences.getWarpAccount()
             if (existing == null) {
                 updateStateAndNotify(VpnConnectionState.Registering)
@@ -288,21 +298,12 @@ class GoraVpnService : VpnService() {
                 return
             }
 
-            // 2. Pick endpoint
-            val settings = repo.preferences.getSettings()
+            // 3. Pick endpoint
             val chosenEndpoint = resolveEndpoint(overrideEndpoint, settings, repo)
             activeEndpoint = chosenEndpoint
 
             updateStateAndNotify(VpnConnectionState.Connecting)
             VpnStateHub.setConnectivityCheck(ConnectivityCheckStatus.IDLE)
-
-            // 3. Verify VPN consent when TUN is enabled
-            if (settings.tunEnabled && prepare(this@GoraVpnService) != null) {
-                updateStateAndNotify(VpnConnectionState.Error(getString(R.string.vpn_permission_denied)))
-                stopForegroundSafely()
-                stopSelf()
-                return
-            }
 
             // 4. Clean previous instance & give OS time to release local proxy ports
             stopLibboxCore()
@@ -391,9 +392,11 @@ class GoraVpnService : VpnService() {
                 )
             }
 
-            updateStateAndNotify(VpnConnectionState.Connected, chosenEndpoint)
-
-            // 6. Gentle post-connect verification (NEVER disconnects a healthy tunnel in a loop!)
+            // 6. Stay in Connecting until the tunnel is verified: showing Connected
+            // before traffic actually flows is what produced "connected, no
+            // internet". verifyConnectivityThroughTunnel() promotes the state
+            // to Connected on success, or to Error after every failover
+            // endpoint has been tried.
             verifyConnectivityThroughTunnel(chosenEndpoint, settings, repo)
 
         } catch (e: CancellationException) {
@@ -481,6 +484,7 @@ class GoraVpnService : VpnService() {
                     failedEndpointsInSession.clear()
                     repo.preferences.setLastWorkingEndpoint(endpoint)
                     VpnStateHub.setConnectivityCheck(ConnectivityCheckStatus.VERIFIED)
+                    updateStateAndNotify(VpnConnectionState.Connected, endpoint)
                     return@launch
                 }
 
@@ -508,9 +512,19 @@ class GoraVpnService : VpnService() {
                 }
             }
 
-            // Stay CONNECTED instead of entering a disconnect/reconnect loop!
+            // Every failover endpoint was tried and none carried traffic: report
+            // a real Error instead of leaving the UI stuck on Connected with no
+            // internet, and stop the tunnel so the next tap starts clean.
             VpnStateHub.setConnectivityCheck(ConnectivityCheckStatus.DEGRADED)
-            VpnStateHub.logEvent("Tunnel active — probe timed out. Tap Switch Node or check Wi-Fi.")
+            if (!userRequestedDisconnect) {
+                VpnStateHub.logEvent("No endpoint carried traffic after failover — stopping tunnel")
+                updateStateAndNotify(
+                    VpnConnectionState.Error(getString(R.string.error_verify_failed))
+                )
+                stopLibboxCore()
+                stopForegroundSafely()
+                stopSelf()
+            }
         }
     }
 
@@ -555,7 +569,7 @@ class GoraVpnService : VpnService() {
                 .url(url)
                 .header("Cache-Control", "no-cache")
                 .build()
-            client.newCall(req).execute().use { it.code == 204 || it.isSuccessful }
+            client.newCall(req).execute().use { it.code == 204 }
         }.getOrDefault(false)
     }
 
@@ -605,9 +619,12 @@ class GoraVpnService : VpnService() {
         reconnectJob?.cancel()
         verifyJob?.cancel()
         connectJob = serviceScope.launch {
-            updateStateAndNotify(VpnConnectionState.Reconnecting(reconnectAttempt.coerceAtLeast(1)))
+            reconnectAttempt += 1
+            updateStateAndNotify(VpnConnectionState.Reconnecting(reconnectAttempt))
             stopLibboxCore()
-            delay(250)
+            // Back off between failovers so a flapping network does not hammer
+            // Cloudflare: 500ms, 1s, 1.5s, 2s, capped at 2s.
+            delay((500L * reconnectAttempt).coerceAtMost(2000L))
             if (!userRequestedDisconnect) {
                 executeConnect(overrideEndpoint ?: activeEndpoint.ifBlank { null })
             }
@@ -766,7 +783,7 @@ class GoraVpnService : VpnService() {
     companion object {
         const val CHANNEL_ID = "gora_vpn_status"
         const val NOTIFICATION_ID = 1001
-        const val MAX_FAILOVER_ENDPOINTS = 2
+        const val MAX_FAILOVER_ENDPOINTS = 5
 
         const val ACTION_CONNECT = "com.gora.vpn.action.CONNECT"
         const val ACTION_DISCONNECT = "com.gora.vpn.action.DISCONNECT"
