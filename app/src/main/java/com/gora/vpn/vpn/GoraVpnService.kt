@@ -674,6 +674,33 @@ class GoraVpnService : VpnService() {
      * with the P-256 client certificate (`masque_identity`, regenerated
      * fresh from the stored key on every start).
      */
+    /**
+     * Called from native code (rust/masque-engine/src/lib.rs, after
+     * VpnService.protect(fd)) to bind the MASQUE QUIC socket to the
+     * selected physical (non-VPN) network — the same Usque-style bind the
+     * WireGuard path applies in GoraPlatformInterface. Never throws and
+     * never fails the connect: on any failure it logs and the socket
+     * stays protect-only.
+     */
+    @Suppress("unused") // invoked via JNI from libgora_masque.so
+    fun bindMasqueSocketToPhysicalNetwork(fd: Int) {
+        val network = GoraPlatformInterface.selectPhysicalNetwork(connectivityManager)
+        if (network == null) {
+            VpnStateHub.logEvent("WARN: no physical (non-VPN) network to bind MASQUE socket fd=$fd — protect-only")
+            return
+        }
+        GoraPlatformInterface.bindSocketToNetwork(network, fd)
+            .onSuccess {
+                VpnStateHub.logEvent(
+                    "MASQUE socket fd=$fd protected + bound to physical network " +
+                        GoraPlatformInterface.describeNetwork(connectivityManager, network)
+                )
+            }
+            .onFailure { e ->
+                VpnStateHub.logEvent("WARN: MASQUE bindSocket failed for fd=$fd: ${e.message}")
+            }
+    }
+
     private suspend fun startMasqueTunnel(
         repo: com.gora.vpn.data.repository.GoraRepository,
         account: WarpAccount,
@@ -727,7 +754,17 @@ class GoraVpnService : VpnService() {
             val builder = Builder().apply {
                 setSession("Gora MASQUE")
                 setMtu(settings.mtu.coerceIn(1200, 1420))
-                runCatching { setUnderlyingNetworks(null) }
+                // Pin the MASQUE TUN to the selected physical (non-VPN)
+                // network, Usque-style — same reason as
+                // GoraPlatformInterface.openTun: with null Android may
+                // route the tunnel's underlying traffic over the VPN
+                // network itself. Falls back to dynamic (null) when no
+                // physical network is known yet.
+                runCatching {
+                    val physical = GoraPlatformInterface.selectPhysicalNetwork(connectivityManager)
+                    if (physical != null) setUnderlyingNetworks(arrayOf(physical))
+                    else setUnderlyingNetworks(null)
+                }
                 if (tunV4.isNotBlank()) addAddress(tunV4, 32)
                 if (settings.ipv6Enabled && tunV6.isNotBlank()) addAddress(tunV6, 128)
                 addRoute("0.0.0.0", 0)
@@ -736,11 +773,11 @@ class GoraVpnService : VpnService() {
                 // v1.0.24: exclude Gora itself from its own VPN — the
                 // WireGuard path already does this in
                 // GoraPlatformInterface.openTun. The Rust QUIC socket
-                // lives in this process: without this, the ONLY thing
-                // keeping its handshake packets out of this dead TUN is
-                // VpnService.protect(fd) via JNI, and on Wi-Fi 1/SIM
-                // the handshake is silent for the full 15s, i.e. the
-                // packets loop into the TUN and vanish.
+                // lives in this process: besides this, its handshake
+                // packets are kept out of the TUN by VpnService.protect(fd)
+                // via JNI plus bindMasqueSocketToPhysicalNetwork (called
+                // from lib.rs right after protect), which pins the socket
+                // to the selected physical network.
                 runCatching { addDisallowedApplication(this@GoraVpnService.packageName) }
             }
             // v1.0.21: pass the already-resolved IPv4 relay address to

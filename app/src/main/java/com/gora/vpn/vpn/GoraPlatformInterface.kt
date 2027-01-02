@@ -29,9 +29,11 @@ import java.util.Collections
  * Bridges `libbox` (`sing-box` Go core) to Android's standard [VpnService]:
  *
  * - Establishes a standard Android VPN TUN interface compatible with Android 7.0–16 (API 24–37).
- * - Uses `setUnderlyingNetworks(null)` so Android dynamically binds to whichever Wi-Fi or SIM
- *   network is currently active without pinning to a stale snapshot network.
- * - Calls [VpnService.protect] on every outbound socket to guarantee zero routing loops.
+ * - Pins the TUN to the selected physical (non-VPN) network via `setUnderlyingNetworks`
+ *   (Usque-style), falling back to dynamic (`null`) when no physical network is known yet.
+ * - Calls [VpnService.protect] on every outbound socket to guarantee zero routing loops,
+ *   then binds the socket to the selected physical network (see [selectPhysicalNetwork]):
+ *   `protect()` alone is not enough on some ROMs (e.g. HyperOS).
  * - Ignores standby secondary interfaces (e.g. idle cellular while on Wi-Fi) to stop
  *   spurious handover resets.
  */
@@ -66,30 +68,54 @@ class GoraPlatformInterface(
             VpnStateHub.logEvent("WARN: socket protect returned false for fd=$fd")
             return
         }
-        // Usque-style: also bind the socket to the active physical network.
+        // Usque-style: also bind the socket to the physical network.
         // protect() alone is not enough on some ROMs (e.g. HyperOS): packets
         // leave but replies never come back. bindSocket pins the fd to the
         // live physical network so replies route back on it.
-        val network = connectivityManager.activeNetwork
+        //
+        // NEVER bind to connectivityManager.activeNetwork directly: while a
+        // VPN session exists or is being torn down Android reports the VPN's
+        // own TUN as the active network, and a socket bound to that dead TUN
+        // sends its handshake into the tunnel (send_to succeeds, bytes climb)
+        // and can never receive a reply (0 bytes) — the exact failure seen
+        // on Wi-Fi 1/SIM for both WireGuard and MASQUE. Bind to the
+        // monitor-selected non-VPN network instead (see selectPhysicalNetwork).
+        val network = bestPhysicalNetwork()
         if (network == null) {
-            VpnStateHub.logEvent("WARN: no active network to bind socket fd=$fd")
+            VpnStateHub.logEvent("WARN: no physical (non-VPN) network to bind socket fd=$fd — protect-only")
             return
         }
-        runCatching {
-            // NOTE: ParcelFileDescriptor.fromFd(fd) adopts the fd, so closing
-            // it would close libbox's socket. detachFd() in the finally block
-            // hands ownership back, so only the wrapper is closed.
-            val pfd = ParcelFileDescriptor.fromFd(fd)
-            try {
-                network.bindSocket(pfd.fileDescriptor)
-            } finally {
-                pfd.detachFd()
-                pfd.close()
+        bindSocketToNetwork(network, fd)
+            .onSuccess {
+                VpnStateHub.logEvent(
+                    "Socket fd=$fd protected + bound to physical network " +
+                        describeNetwork(connectivityManager, network)
+                )
             }
-            VpnStateHub.logEvent("Socket fd=$fd protected + bound to active network")
-        }.onFailure { e ->
-            VpnStateHub.logEvent("WARN: bindSocket failed for fd=$fd: ${e.message}")
+            .onFailure { e ->
+                VpnStateHub.logEvent("WARN: bindSocket failed for fd=$fd: ${e.message}")
+            }
+    }
+
+    /**
+     * The monitor-selected non-VPN physical network, refreshed on demand.
+     * Falls back to a synchronous scan when the monitor has not pushed one
+     * yet (e.g. the first handshake socket of a fresh connect, before
+     * libbox's first interface update). Returns null when no physical
+     * network with internet is available at all.
+     */
+    fun bestPhysicalNetwork(): Network? {
+        val current = currentUnderlyingNetwork
+        if (current != null) {
+            val caps = connectivityManager.getNetworkCapabilities(current)
+            if (caps != null && !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            ) return current
         }
+        val best = selectPhysicalNetwork(connectivityManager) ?: return null
+        // Keep the monitor state in step so libbox keeps routing on it.
+        pushActiveInterface(best, notifyService = false)
+        return currentUnderlyingNetwork ?: best
     }
 
     override fun openTun(options: TunOptions): Int {
@@ -100,10 +126,17 @@ class GoraPlatformInterface(
             setSession("Gora")
             setMtu(mtu)
 
-            // Let Android dynamically route underlying VPN traffic over the live default network
-            // (prevents dead dual-Wi-Fi pins and stale-network stalls)
+            // Pin the TUN to the selected physical (non-VPN) network, Usque-style:
+            // with setUnderlyingNetworks(null) Android may route the tunnel's
+            // own underlying traffic over the VPN network itself while a
+            // session is being torn down. Falls back to dynamic (null) when
+            // no physical network is known yet.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
-                runCatching { setUnderlyingNetworks(null) }
+                runCatching {
+                    val physical = bestPhysicalNetwork()
+                    if (physical != null) setUnderlyingNetworks(arrayOf(physical))
+                    else setUnderlyingNetworks(null)
+                }
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 runCatching { setMetered(false) }
@@ -286,39 +319,9 @@ class GoraPlatformInterface(
     }
 
     private fun pushBestPhysicalNetwork(notifyService: Boolean): Boolean {
-        val active = connectivityManager.activeNetwork
-        if (active != null) {
-            val caps = connectivityManager.getNetworkCapabilities(active)
-            if (caps != null && !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
-                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            ) {
-                pushActiveInterface(active, notifyService)
-                return true
-            }
-        }
-        @Suppress("DEPRECATION")
-        val candidates = runCatching {
-            connectivityManager.allNetworks.mapNotNull { net ->
-                val caps = connectivityManager.getNetworkCapabilities(net) ?: return@mapNotNull null
-                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@mapNotNull null
-                if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return@mapNotNull null
-                val validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                val isWifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-                Triple(net, validated, isWifi)
-            }
-        }.getOrDefault(emptyList())
-
-        val best = candidates
-            .sortedWith(
-                compareByDescending<Triple<Network, Boolean, Boolean>> { it.second }
-                    .thenByDescending { it.third }
-            )
-            .firstOrNull()?.first
-        if (best != null) {
-            pushActiveInterface(best, notifyService)
-            return true
-        }
-        return false
+        val best = selectPhysicalNetwork(connectivityManager) ?: return false
+        pushActiveInterface(best, notifyService)
+        return true
     }
 
     override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListener) {
@@ -473,6 +476,80 @@ class GoraPlatformInterface(
         val title = notification.title.orEmpty().ifBlank { "Gora" }
         val body = notification.body.orEmpty()
         onNotificationRequested(title, body)
+    }
+
+    companion object {
+        /**
+         * Usque-style physical-network selection, shared by the WireGuard
+         * (libbox) path and the MASQUE path ([GoraVpnService]).
+         *
+         * NEVER returns the VPN's own TUN network: Android reports the VPN
+         * network as `activeNetwork` while a VPN session exists or is being
+         * torn down, and a handshake socket bound to that dead TUN sends
+         * into the tunnel and can never receive a reply (0 bytes) — the
+         * exact failure seen on Wi-Fi 1/SIM. Prefers the validated active
+         * network when it is not a VPN, else the best validated non-VPN
+         * network (Wi-Fi first).
+         */
+        fun selectPhysicalNetwork(cm: ConnectivityManager): Network? {
+            val active = cm.activeNetwork
+            if (active != null) {
+                val caps = cm.getNetworkCapabilities(active)
+                if (caps != null && !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                ) return active
+            }
+            @Suppress("DEPRECATION")
+            val candidates = runCatching {
+                cm.allNetworks.mapNotNull { net ->
+                    val caps = cm.getNetworkCapabilities(net) ?: return@mapNotNull null
+                    if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@mapNotNull null
+                    if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return@mapNotNull null
+                    Triple(
+                        net,
+                        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+                        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                    )
+                }
+            }.getOrDefault(emptyList())
+            return candidates
+                .sortedWith(
+                    compareByDescending<Triple<Network, Boolean, Boolean>> { it.second }
+                        .thenByDescending { it.third }
+                )
+                .firstOrNull()?.first
+        }
+
+        /** One-line identity for a bound network, for the diagnostics log. */
+        fun describeNetwork(cm: ConnectivityManager, network: Network?): String {
+            if (network == null) return "none"
+            val caps = cm.getNetworkCapabilities(network)
+            val transports = buildList {
+                if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) add("wifi")
+                if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true) add("cellular")
+                if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true) add("ethernet")
+                if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) add("VPN")
+            }.joinToString("+").ifEmpty { "?" }
+            val ifName = cm.getLinkProperties(network)?.interfaceName ?: "?"
+            val validated = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+            return "handle=${network.networkHandle} iface=$ifName transports=$transports validated=$validated"
+        }
+
+        /**
+         * Bind one outbound socket fd to [network] (Usque-style, after
+         * protect()). Never throws and never closes the caller's fd:
+         * `ParcelFileDescriptor.fromFd(fd)` adopts the fd, so `detachFd()`
+         * hands ownership back before the wrapper is closed.
+         */
+        fun bindSocketToNetwork(network: Network, fd: Int): Result<Unit> = runCatching {
+            val pfd = ParcelFileDescriptor.fromFd(fd)
+            try {
+                network.bindSocket(pfd.fileDescriptor)
+            } finally {
+                pfd.detachFd()
+                pfd.close()
+            }
+        }
     }
 
     private class SimpleStringIterator(items: List<String>) : StringIterator {

@@ -114,7 +114,9 @@ pub extern "system" fn Java_com_gora_vpn_vpn_MasqueEngine_nativeBuildInfo<'calle
 ///   connection itself authenticates with the P-256 client certificate in
 ///   the profile JSON, not with these bytes).
 /// * `vpn_service` — the `VpnService` instance; Rust calls its
-///   `protect(int): boolean` on the QUIC socket fd.
+///   `protect(int): boolean` on the QUIC socket fd, then
+///   `bindMasqueSocketToPhysicalNetwork(int)` to pin the socket to the
+///   selected physical (non-VPN) network (see `protect_fd`/`bind_fd`).
 ///
 /// Returns 0 on success (tunnel up, CONNECT-IP accepted), or a negative
 /// error code. Blocks for at most ~15s waiting for the handshake; on
@@ -149,8 +151,21 @@ pub extern "system" fn Java_com_gora_vpn_vpn_MasqueEngine_nativeStartWithService
             stop_engine_internal();
 
             // `&vm` / `&service_ref` deref-coerce from `&Arc<_>` to
-            // `&JavaVM` / `&Global<_>` for `protect_fd`.
-            let protect = move |fd: i32| -> bool { protect_fd(&vm, &service_ref, fd) };
+            // `&JavaVM` / `&Global<_>` for `protect_fd` / `bind_fd`.
+            let protect = move |fd: i32| -> bool {
+                let ok = protect_fd(&vm, &service_ref, fd);
+                if ok {
+                    // Usque-style: after protect(), also bind the QUIC
+                    // socket to the selected physical (non-VPN) network.
+                    // A socket bound to the VPN's own TUN (which Android
+                    // reports as the active network while a session
+                    // exists) sends its handshake into the tunnel and
+                    // never receives a reply. Binding is best-effort:
+                    // it never fails the connect.
+                    bind_fd(&vm, &service_ref, fd);
+                }
+                ok
+            };
 
             let handle = match transport::start_engine(profile, tun_fd, protect) {
                 Ok(h) => h,
@@ -287,5 +302,22 @@ fn protect_fd(vm: &JavaVM, service: &Global<JObject<'static>>, fd: i32) -> bool 
         Ok(result.into_bool().unwrap_or(false))
     })
     .unwrap_or(false)
+}
+
+/// Call `GoraVpnService.bindMasqueSocketToPhysicalNetwork(int)` on the
+/// given service object from a non-JVM thread (attaches the thread
+/// first). Best-effort: any failure is logged Kotlin-side and the socket
+/// stays protect-only; the result is ignored by design.
+fn bind_fd(vm: &JavaVM, service: &Global<JObject<'static>>, fd: i32) {
+    vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+        env.call_method(
+            service.as_obj(),
+            jni_str!("bindMasqueSocketToPhysicalNetwork"),
+            jni_sig!("(I)V"),
+            &[JValue::Int(fd)],
+        )?;
+        Ok(())
+    })
+    .ok();
 }
 
