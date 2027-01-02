@@ -18,10 +18,19 @@
 //! the `VpnService` object so Rust can call `VpnService.protect(fd)` on
 //! its QUIC UDP socket before connecting (otherwise QUIC packets route
 //! back into the TUN and the handshake can never complete).
+//!
+//! JNI layer targets jni 0.22: native methods take `EnvUnowned` (the
+//! FFI-safe environment pointer) and upgrade it with `with_env` to an
+//! `Env`; `JNIEnv` is only a deprecated alias for `EnvUnowned` and has
+//! no `Env` methods. Global references are `Global<JObject<'static>>`
+//! (`GlobalRef` without a type argument no longer exists), and
+//! `JavaVM::attach_current_thread` takes a closure instead of returning
+//! an `Env`.
 
-use jni::objects::{GlobalRef, JByteArray, JClass, JObject, JValue};
-use jni::sys::{jboolean, jint, jobject, jstring};
-use jni::{JNIEnv, JavaVM};
+use jni::objects::{Global, JByteArray, JClass, JObject, JString, JValue};
+use jni::sys::{jboolean, jint};
+use jni::vm::JavaVM;
+use jni::{jni_sig, jni_str, EnvUnowned, Outcome};
 
 use crate::profile::MasqueProfile;
 use crate::transport::{self, EngineError, EngineHandle};
@@ -52,7 +61,7 @@ fn err_code(e: &EngineError) -> jint {
 /// implemented (but it still needs an enrolled MASQUE identity to connect).
 #[no_mangle]
 pub extern "system" fn Java_com_gora_vpn_vpn_MasqueEngine_nativeIsReady(
-    _env: JNIEnv,
+    _env: EnvUnowned,
     _class: JClass,
 ) -> jboolean {
     1 // JNI_TRUE: the transport code is present (identity still required).
@@ -60,14 +69,18 @@ pub extern "system" fn Java_com_gora_vpn_vpn_MasqueEngine_nativeIsReady(
 
 /// Build information as JSON.
 #[no_mangle]
-pub extern "system" fn Java_com_gora_vpn_vpn_MasqueEngine_nativeBuildInfo(
-    mut env: JNIEnv,
-    _class: JClass,
-) -> jstring {
+pub extern "system" fn Java_com_gora_vpn_vpn_MasqueEngine_nativeBuildInfo<'caller>(
+    mut unowned_env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+) -> JString<'caller> {
     let info = r#"{"engine":"gora-masque","version":"0.2.0","implemented":true,"identity_required":true,"origin":"usque-design-reference-mit"}"#;
-    env.new_string(info)
-        .map(|s| s.into_raw())
-        .unwrap_or(std::ptr::null_mut())
+    match unowned_env
+        .with_env(|env| -> jni::errors::Result<JString<'_>> { env.new_string(info) })
+        .into_outcome()
+    {
+        Outcome::Ok(s) => s,
+        _ => JString::null(),
+    }
 }
 
 /// Start the MASQUE tunnel, with the VpnService so Rust can protect its
@@ -86,57 +99,56 @@ pub extern "system" fn Java_com_gora_vpn_vpn_MasqueEngine_nativeBuildInfo(
 /// error code. Blocks for at most ~15s waiting for the handshake; on
 /// failure Kotlin falls back to WireGuard.
 #[no_mangle]
-pub extern "system" fn Java_com_gora_vpn_vpn_MasqueEngine_nativeStartWithService(
-    mut env: JNIEnv,
-    _class: JClass,
+pub extern "system" fn Java_com_gora_vpn_vpn_MasqueEngine_nativeStartWithService<'caller>(
+    mut unowned_env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
     tun_fd: jint,
-    profile_json: JString,
-    _warp_secret: JByteArray,
-    vpn_service: JObject,
+    profile_json: JString<'caller>,
+    _warp_secret: JByteArray<'caller>,
+    vpn_service: JObject<'caller>,
 ) -> jint {
-    let profile_text: String = match env.get_string(&profile_json) {
-        Ok(s) => s.into(),
-        Err(_) => return ERROR_TUNNEL,
-    };
-    let profile: MasqueProfile = match serde_json::from_str(&profile_text) {
-        Ok(p) => p,
-        Err(_) => return ERROR_TUNNEL,
-    };
+    match unowned_env
+        .with_env(|env| -> jni::errors::Result<jint> {
+            let profile_text: String = profile_json.try_to_string(&*env)?;
+            let profile: MasqueProfile = match serde_json::from_str(&profile_text) {
+                Ok(p) => p,
+                Err(_) => return Ok(ERROR_TUNNEL),
+            };
 
-    let vm = match env.get_java_vm() {
-        Ok(vm) => vm,
-        Err(_) => return ERROR_TUNNEL,
-    };
-    let service_ref: GlobalRef = match env.new_global_ref(vpn_service) {
-        Ok(r) => r,
-        Err(_) => return ERROR_TUNNEL,
-    };
+            let vm = env.get_java_vm()?;
+            let service_ref: Global<JObject<'static>> = env.new_global_ref(vpn_service)?;
 
-    // Stop any previous engine before starting a new one.
-    stop_engine_internal();
+            // Stop any previous engine before starting a new one.
+            stop_engine_internal();
 
-    let protect = move |fd: i32| -> bool {
-        protect_fd(&vm, &service_ref, fd)
-    };
+            let protect = move |fd: i32| -> bool { protect_fd(&vm, &service_ref, fd) };
 
-    let handle = match transport::start_engine(profile, tun_fd, protect) {
-        Ok(h) => h,
-        Err(e) => return err_code(&e),
-    };
-    let code = match handle.wait_handshake() {
-        Ok(()) => OK,
-        Err(e) => {
-            let code = err_code(&e);
-            // Handshake failed: stop the engine so a retry starts clean
-            // (the transport thread would otherwise keep running).
-            handle.stop();
-            return code;
-        }
-    };
-    if let Ok(mut slot) = ENGINE.lock() {
-        *slot = Some(handle);
+            let handle = match transport::start_engine(profile, tun_fd, protect) {
+                Ok(h) => h,
+                Err(e) => return Ok(err_code(&e)),
+            };
+            let code = match handle.wait_handshake() {
+                Ok(()) => OK,
+                Err(e) => {
+                    let code = err_code(&e);
+                    // Handshake failed: stop the engine so a retry starts clean
+                    // (the transport thread would otherwise keep running).
+                    handle.stop();
+                    return Ok(code);
+                }
+            };
+            if let Ok(mut slot) = ENGINE.lock() {
+                *slot = Some(handle);
+            }
+            Ok(code)
+        })
+        .into_outcome()
+    {
+        Outcome::Ok(code) => code,
+        // Any JNI error (or panic) while setting up the start maps to a
+        // generic tunnel error, exactly as before.
+        _ => ERROR_TUNNEL,
     }
-    code
 }
 
 /// Legacy start without a VpnService (kept for API compatibility).
@@ -144,7 +156,7 @@ pub extern "system" fn Java_com_gora_vpn_vpn_MasqueEngine_nativeStartWithService
 /// returns ERROR_NO_NETWORK immediately instead of hanging.
 #[no_mangle]
 pub extern "system" fn Java_com_gora_vpn_vpn_MasqueEngine_nativeStart(
-    _env: JNIEnv,
+    _env: EnvUnowned,
     _class: JClass,
     _tun_fd: jint,
     _profile_json: JString,
@@ -156,7 +168,7 @@ pub extern "system" fn Java_com_gora_vpn_vpn_MasqueEngine_nativeStart(
 /// Stop the tunnel. Returns true when an engine was running.
 #[no_mangle]
 pub extern "system" fn Java_com_gora_vpn_vpn_MasqueEngine_nativeStop(
-    _env: JNIEnv,
+    _env: EnvUnowned,
     _class: JClass,
 ) -> jboolean {
     if stop_engine_internal() {
@@ -170,7 +182,7 @@ pub extern "system" fn Java_com_gora_vpn_vpn_MasqueEngine_nativeStop(
 /// cancel flag on its next pump wakeup and stops.
 #[no_mangle]
 pub extern "system" fn Java_com_gora_vpn_vpn_MasqueEngine_nativeCancel(
-    _env: JNIEnv,
+    _env: EnvUnowned,
     _class: JClass,
 ) {
     if let Ok(slot) = ENGINE.lock() {
@@ -182,10 +194,10 @@ pub extern "system" fn Java_com_gora_vpn_vpn_MasqueEngine_nativeCancel(
 
 /// One-line status for diagnostics: `state` + detail, or "not-running".
 #[no_mangle]
-pub extern "system" fn Java_com_gora_vpn_vpn_MasqueEngine_nativeGetStatus(
-    mut env: JNIEnv,
-    _class: JClass,
-) -> jstring {
+pub extern "system" fn Java_com_gora_vpn_vpn_MasqueEngine_nativeGetStatus<'caller>(
+    mut unowned_env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+) -> JString<'caller> {
     let text = match ENGINE.lock() {
         Ok(slot) => match slot.as_ref() {
             Some(handle) => {
@@ -196,9 +208,13 @@ pub extern "system" fn Java_com_gora_vpn_vpn_MasqueEngine_nativeGetStatus(
         },
         Err(_) => "unknown".to_string(),
     };
-    env.new_string(text)
-        .map(|s| s.into_raw())
-        .unwrap_or(std::ptr::null_mut())
+    match unowned_env
+        .with_env(|env| -> jni::errors::Result<JString<'_>> { env.new_string(text) })
+        .into_outcome()
+    {
+        Outcome::Ok(s) => s,
+        _ => JString::null(),
+    }
 }
 
 fn stop_engine_internal() -> bool {
@@ -217,23 +233,15 @@ fn stop_engine_internal() -> bool {
 
 /// Call `VpnService.protect(int): boolean` on the given service object
 /// from a non-JVM thread (attaches the thread first).
-fn protect_fd(vm: &JavaVM, service: &GlobalRef, fd: i32) -> bool {
-    let mut env = match vm.attach_current_thread() {
-        Ok(env) => env,
-        Err(_) => return false,
-    };
-    let service_obj: JObject = service.as_obj();
-    match env.call_method(
-        service_obj,
-        "protect",
-        "(I)Z",
-        &[JValue::Int(fd)],
-    ) {
-        Ok(v) => v.z().unwrap_or(false),
-        Err(_) => false,
-    }
+fn protect_fd(vm: &JavaVM, service: &Global<JObject<'static>>, fd: i32) -> bool {
+    vm.attach_current_thread(|env| -> jni::errors::Result<bool> {
+        let result = env.call_method(
+            service.as_obj(),
+            jni_str!("protect"),
+            jni_sig!("(I)Z"),
+            &[JValue::Int(fd)],
+        )?;
+        Ok(result.into_bool().unwrap_or(false))
+    })
+    .unwrap_or(false)
 }
-
-// Keep `jobject` referenced for the JNI signatures above.
-#[allow(dead_code)]
-fn _unused(_o: jobject) {}
