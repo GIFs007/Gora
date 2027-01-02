@@ -29,8 +29,7 @@ use boring::hash::{MessageDigest, hash};
 use boring::pkey::PKey;
 use boring::ssl::{SslContextBuilder, SslMethod, SslVerifyMode};
 use boring::x509::X509;
-use boring::x509::store::X509StoreContextRef;
-use quiche::h3::{self, Header};
+use quiche::h3::{self, Header, NameValue};
 use std::collections::VecDeque;
 use std::io::ErrorKind;
 use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
@@ -487,16 +486,22 @@ fn pump_loop(
             }
         }
 
-        // Incoming datagrams -> TUN.
+        // Incoming datagrams -> TUN. In quiche 0.30 the DATAGRAM methods
+        // live on `quiche::Connection`, not on `h3::Connection`: an HTTP/3
+        // DATAGRAM payload is a QUIC varint flow id (quarter stream id of
+        // the CONNECT stream) followed by the IP packet.
         loop {
-            match h3_conn.recv_dgram(conn, buf) {
-                Ok((_qid, len)) => {
-                    let packet = &buf[..len];
+            match conn.dgram_recv(buf) {
+                Ok(len) => {
+                    let Some((_flow_id, flow_len)) = decode_varint(&buf[..len]) else {
+                        continue;
+                    };
+                    let packet = &buf[flow_len..len];
                     if tun::is_ip_packet(packet) {
                         let _ = tun::write_packet(write_handle, packet);
                     }
                 }
-                Err(h3::Error::Done) => break,
+                Err(quiche::Error::Done) => break,
                 Err(e) => {
                     return Err(EngineError::new(ERROR_TUNNEL, format!("datagram recv failed: {e:?}")));
                 }
@@ -515,8 +520,13 @@ fn pump_loop(
             }
         }
         while let Some(packet) = outbound.pop_front() {
-            if let Err(e) = h3_conn.send_dgram(conn, stream_id, &packet) {
-                if matches!(e, h3::Error::Done) {
+            // Prefix the QUIC varint flow id (quarter stream id of the
+            // CONNECT stream) and send as a plain QUIC DATAGRAM.
+            let mut dgram = Vec::with_capacity(packet.len() + 8);
+            encode_varint(stream_id / 4, &mut dgram);
+            dgram.extend_from_slice(&packet);
+            if let Err(e) = conn.dgram_send(&dgram) {
+                if matches!(e, quiche::Error::Done) {
                     outbound.push_front(packet);
                     break;
                 }
@@ -764,7 +774,7 @@ fn encode_capsule(capsule_type: u64, value: &[u8]) -> Vec<u8> {
 }
 
 /// QUIC variable-length integer encode (RFC 9000 §16).
-fn encode_varint(mut value: u64, out: &mut Vec<u8>) {
+fn encode_varint(value: u64, out: &mut Vec<u8>) {
     if value < 64 {
         out.push(value as u8);
     } else if value < 16_384 {

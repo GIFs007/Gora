@@ -34,7 +34,7 @@ use jni::{jni_sig, jni_str, EnvUnowned, Outcome};
 use std::sync::Arc;
 
 use crate::profile::MasqueProfile;
-use crate::transport::{self, EngineError, EngineHandle};
+use crate::transport::{EngineError, EngineHandle};
 
 mod profile;
 mod transport;
@@ -65,7 +65,7 @@ pub extern "system" fn Java_com_gora_vpn_vpn_MasqueEngine_nativeIsReady(
     _env: EnvUnowned,
     _class: JClass,
 ) -> jboolean {
-    1 // JNI_TRUE: the transport code is present (identity still required).
+    true // JNI_TRUE: the transport code is present (identity still required).
 }
 
 /// Build information as JSON.
@@ -181,9 +181,9 @@ pub extern "system" fn Java_com_gora_vpn_vpn_MasqueEngine_nativeStop(
     _class: JClass,
 ) -> jboolean {
     if stop_engine_internal() {
-        1
+        true
     } else {
-        0
+        false
     }
 }
 
