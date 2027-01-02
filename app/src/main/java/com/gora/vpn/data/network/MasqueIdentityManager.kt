@@ -96,6 +96,13 @@ class MasqueIdentityManager(
         preferences.clearMasqueIdentity()
     }
 
+    /**
+     * Side-effect-free read: true when a stored identity exists for this
+     * WARP device id. Never enrolls — safe to call from the UI.
+     */
+    suspend fun hasCachedIdentity(deviceId: String): Boolean =
+        runCatching { loadStoredIdentity() }.getOrNull()?.deviceId == deviceId
+
     private suspend fun enroll(account: WarpAccount): Result<MasqueIdentity> {
         return runCatching {
             val keyPair = KeyPairGenerator.getInstance("EC").apply {

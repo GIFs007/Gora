@@ -55,6 +55,7 @@ import com.gora.vpn.monetization.Ed25519LicenseVerifier
 import com.gora.vpn.monetization.EntitlementState
 import com.gora.vpn.service.GoraTileService
 import com.gora.vpn.update.UpdateChecker
+import com.gora.vpn.vpn.DiagnosticLogEntry
 import com.gora.vpn.vpn.GoraVpnService
 import com.gora.vpn.vpn.VpnStateHub
 import kotlinx.coroutines.delay
@@ -100,6 +101,7 @@ class GoraViewModel(
     val connectionState: StateFlow<VpnConnectionState> = VpnStateHub.connectionState
     val stats: StateFlow<VpnStats> = VpnStateHub.stats
     val diagnosticLogs: StateFlow<List<String>> = VpnStateHub.diagnosticLogs
+    val diagnosticEntries: StateFlow<List<DiagnosticLogEntry>> = VpnStateHub.diagnosticEntries
 
     val settings: StateFlow<AppSettings> = repo.settingsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
@@ -134,6 +136,12 @@ class GoraViewModel(
 
     private val _scanState = MutableStateFlow(ScanUiState())
     val scanState: StateFlow<ScanUiState> = _scanState.asStateFlow()
+
+    // Diagnostics screen: whether a MASQUE identity is already cached
+    // for the current WARP account. Refreshed when the screen opens
+    // (see refreshMasqueIdentityCached) — the read never enrolls.
+    private val _masqueIdentityCached = MutableStateFlow(false)
+    val masqueIdentityCached: StateFlow<Boolean> = _masqueIdentityCached.asStateFlow()
 
     private val _sessionSeconds = MutableStateFlow(0L)
     val sessionSeconds: StateFlow<Long> = _sessionSeconds.asStateFlow()
@@ -584,6 +592,40 @@ class GoraViewModel(
         val cm = context.getSystemService(ClipboardManager::class.java) ?: return
         cm.setPrimaryClip(ClipData.newPlainText(label, text))
         _feedback.tryEmit(UiFeedback.Toast("Copied $text"))
+    }
+
+    // Diagnostics: copy the whole log as dated share text. Deliberately
+    // NOT copyToClipboard(): that toasts the pasted text, which here
+    // would be the entire log.
+    fun copyDiagnosticsLogs() {
+        val cm = context.getSystemService(ClipboardManager::class.java) ?: return
+        cm.setPrimaryClip(
+            ClipData.newPlainText("Gora diagnostics", VpnStateHub.buildShareText())
+        )
+        _feedback.tryEmit(UiFeedback.Toast(context.getString(R.string.diagnostics_copied)))
+    }
+
+    // Diagnostics: share the log as plain text. No file, no FileProvider,
+    // no manifest change, no permission — ACTION_SEND with text/plain.
+    fun shareDiagnosticsLogs(activity: Activity) {
+        runCatching {
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "Gora diagnostics")
+                putExtra(Intent.EXTRA_TEXT, VpnStateHub.buildShareText())
+            }
+            activity.startActivity(
+                Intent.createChooser(sendIntent, context.getString(R.string.diagnostics_share))
+            )
+        }
+    }
+
+    /** Refreshes [masqueIdentityCached] for the current WARP account. */
+    fun refreshMasqueIdentityCached() {
+        viewModelScope.launch {
+            val account = warpAccount.value ?: return@launch
+            _masqueIdentityCached.value = repo.hasMasqueIdentityCached(account.deviceId)
+        }
     }
 
     fun clearLogs() = VpnStateHub.clearLogs()

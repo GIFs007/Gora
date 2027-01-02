@@ -46,6 +46,15 @@ class GoraRepository(
     suspend fun ensureMasqueIdentity(account: WarpAccount): Result<MasqueIdentity> =
         masqueIdentityManager.ensureIdentity(account)
 
+    /**
+     * Side-effect-free read: true when a MASQUE identity is already
+     * cached for this WARP device id. Never triggers enrollment — safe
+     * to call from the UI (Diagnostics screen) and from the connect flow
+     * to tell a cached identity from a fresh enrollment.
+     */
+    suspend fun hasMasqueIdentityCached(deviceId: String): Boolean =
+        masqueIdentityManager.hasCachedIdentity(deviceId)
+
     /** Forget the MASQUE identity (WARP account cleared/rotated). */
     suspend fun clearMasqueIdentity() = masqueIdentityManager.clearIdentity()
 
@@ -227,13 +236,21 @@ class GoraRepository(
         }
     }
 
-    suspend fun pickBestEndpoint(allowPremium: Boolean): String {
+    suspend fun pickBestEndpoint(
+        allowPremium: Boolean,
+        // Endpoints that already failed in this connect session: the last
+        // working endpoint is never returned when it is one of them, so a
+        // redelivered connect cannot start on a known-dead endpoint.
+        excludeAddresses: Set<String> = emptySet()
+    ): String {
         val lastWorking = preferences.getLastWorkingEndpoint()
         val all = endpointsFlow.first()
         val eligible = all.filter { !it.isPremium || allowPremium || it.isCustom }
 
         // Keep the last verified working endpoint on top so a TCP-only scan never breaks a working Wi-Fi tunnel
-        if (!lastWorking.isNullOrBlank() && eligible.any { it.address == lastWorking }) {
+        if (!lastWorking.isNullOrBlank() && lastWorking !in excludeAddresses &&
+            eligible.any { it.address == lastWorking }
+        ) {
             return lastWorking
         }
         // Strongly prefer standard WireGuard port 2408 (widest home router / ISP compatibility)

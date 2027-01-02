@@ -304,6 +304,17 @@ class GoraPlatformInterface(
         defaultInterfaceListener = null
     }
 
+    /**
+     * Unregisters the default-interface NetworkCallback registered by
+     * [startDefaultInterfaceMonitor], if any. Convenience for teardown
+     * paths (e.g. [GoraVpnService.stopLibboxCore]) that do not hold the
+     * listener libbox was given — without this the callback leaks once
+     * per connect.
+     */
+    fun closeDefaultInterfaceMonitor() {
+        defaultInterfaceListener?.let { closeDefaultInterfaceMonitor(it) }
+    }
+
     private fun pushActiveInterface(network: Network?, notifyService: Boolean) {
         if (network == null) {
             defaultInterfaceListener?.updateDefaultInterface("", -1, false, false)
