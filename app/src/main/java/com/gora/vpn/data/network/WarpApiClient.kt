@@ -4,6 +4,8 @@ import com.gora.vpn.data.model.EndpointEntry
 import com.gora.vpn.data.model.RemoteConfig
 import com.gora.vpn.data.model.TraceInfo
 import com.gora.vpn.data.model.WarpAccount
+import com.gora.vpn.vpn.DiagnosticLogLevel
+import com.gora.vpn.vpn.VpnStateHub
 import com.wireguard.crypto.KeyPair
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -146,6 +148,11 @@ class WarpApiClient {
                         )
                         val account = parseRegistrationResponse(raw, privateKey, publicKey)
                         if (account.isValidForTunnel()) {
+                            VpnStateHub.logEvent(
+                                DiagnosticLogLevel.INFO,
+                                "warp",
+                                "WARP registration succeeded via $baseUrl ($clientVersion)"
+                            )
                             return@runCatching account
                         }
                         // v1.0.17: never hand the caller a poisoned account.
@@ -154,12 +161,22 @@ class WarpApiClient {
                         // makes Cloudflare silently drop WireGuard packets,
                         // so discard it and try the next registration URL
                         // instead of saving it.
-                        failures.add(
-                            "$baseUrl: registration response incomplete " +
-                                "(missing: ${account.invalidReasons().joinToString()})"
+                        val incomplete = "registration response incomplete " +
+                            "(missing: ${account.invalidReasons().joinToString()})"
+                        failures.add("$baseUrl: $incomplete")
+                        VpnStateHub.logEvent(
+                            DiagnosticLogLevel.WARN,
+                            "warp",
+                            "WARP registration failed: $baseUrl: $incomplete"
                         )
                     } catch (t: Throwable) {
-                        failures.add("$baseUrl: ${describeFailure(t)}")
+                        val reason = describeFailure(t)
+                        failures.add("$baseUrl: $reason")
+                        VpnStateHub.logEvent(
+                            DiagnosticLogLevel.WARN,
+                            "warp",
+                            "WARP registration failed: $baseUrl: $reason"
+                        )
                     }
                 }
                 if (attempt < REGISTRATION_MAX_ATTEMPTS - 1) {
