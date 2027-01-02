@@ -221,6 +221,11 @@ pub fn start_engine(
         state: "starting".into(),
         detail: String::new(),
         last_error_code: 0,
+        protected: false,
+        peer: format!("{}:{}", profile.host, profile.port),
+        bytes_sent: 0,
+        bytes_recv: 0,
+        packets_sent: 0,
     }));
     let cancel = Arc::new(AtomicBool::new(false));
     let handshake: Arc<(Mutex<Option<Result<(), EngineError>>>, Condvar)> =
