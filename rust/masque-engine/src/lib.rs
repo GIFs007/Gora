@@ -31,6 +31,7 @@ use jni::objects::{Global, JByteArray, JClass, JObject, JString, JValue};
 use jni::sys::{jboolean, jint};
 use jni::vm::JavaVM;
 use jni::{jni_sig, jni_str, EnvUnowned, Outcome};
+use std::sync::Arc;
 
 use crate::profile::MasqueProfile;
 use crate::transport::{self, EngineError, EngineHandle};
@@ -115,12 +116,20 @@ pub extern "system" fn Java_com_gora_vpn_vpn_MasqueEngine_nativeStartWithService
                 Err(_) => return Ok(ERROR_TUNNEL),
             };
 
-            let vm = env.get_java_vm()?;
-            let service_ref: Global<JObject<'static>> = env.new_global_ref(vpn_service)?;
+            // `start_engine` moves `protect` into a spawned thread, so it
+            // must be 'static. `vm` and `service_ref` therefore cannot be
+            // borrowed from this stack frame: a closure borrowing these
+            // locals is not 'static and does not compile. Share them by
+            // `Arc` instead (`JavaVM` and `Global` are `Send + Sync`).
+            let vm = Arc::new(env.get_java_vm()?);
+            let service_ref: Arc<Global<JObject<'static>>> =
+                Arc::new(env.new_global_ref(vpn_service)?);
 
             // Stop any previous engine before starting a new one.
             stop_engine_internal();
 
+            // `&vm` / `&service_ref` deref-coerce from `&Arc<_>` to
+            // `&JavaVM` / `&Global<_>` for `protect_fd`.
             let protect = move |fd: i32| -> bool { protect_fd(&vm, &service_ref, fd) };
 
             let handle = match transport::start_engine(profile, tun_fd, protect) {
