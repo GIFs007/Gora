@@ -136,7 +136,7 @@ fun HomeScreen(
         connectionState is VpnConnectionState.Reconnecting ||
         connectionState is VpnConnectionState.Disconnecting
 
-    // Connection progress steps (Muse-style): derived only from state
+    // Connection progress steps: derived only from state
     // the app already has — connectionState, the diagnostics log, and
     // the connectivity check. Shown while connecting and kept on error
     // so the user sees where it stopped; hidden once connected or idle.
