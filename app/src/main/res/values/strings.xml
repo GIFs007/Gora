@@ -214,6 +214,8 @@
     <string name="action_back">Back</string>
     <string name="action_switch_node">Switch node</string>
     <string name="vpn_permission_denied">VPN permission is required to establish TUN.</string>
+    <string name="setting_masque_engine">MASQUE engine (experimental)</string>
+    <string name="setting_masque_engine_desc">Use the Rust MASQUE (HTTP/3) engine instead of WireGuard. Not implemented yet — turning this on changes nothing until step 2. WireGuard stays the default.</string>
     <string name="error_registration_failed">Cloudflare WARP registration failed. Check internet and retry.</string>
     <string name="error_registration_timeout">WARP registration timed out — Cloudflare did not answer in 60 seconds. Check your internet and tap Connect to retry.</string>
     <string name="error_registration_reset">WARP registration was reset by this network (api.cloudflareclient.com). Try mobile data or another Wi-Fi network, then tap Connect.</string>
