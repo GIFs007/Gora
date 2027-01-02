@@ -45,7 +45,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.gora.vpn.monetization.AppConfig
+import com.gora.vpn.ui.components.GoraCard
 import com.gora.vpn.ui.theme.LocalGoraColors
+import com.gora.vpn.ui.components.GoraTopBar
 
 /**
  * About Gora screen (FR-UI-05, FR-MON-10, FR-AND-10):
@@ -70,13 +72,10 @@ fun AboutScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = colors.background,
         topBar = {
-            TopAppBar(
-                title = { Text("About Gora") },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("about_back_button")) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                }
+            GoraTopBar(
+                title = "About Gora",
+                onBack = onBack,
+                backTestTag = "about_back_button"
             )
         }
     ) { padding ->
@@ -87,17 +86,17 @@ fun AboutScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 16.dp)
                 .widthIn(max = 600.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = colors.surface,
-                border = BorderStroke(1.dp, goraColors.cardBorder)
-            ) {
-                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            GoraCard {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Shield, null, tint = colors.primary, modifier = Modifier.size(26.dp))
+                        com.gora.vpn.ui.components.GoraIconTile(
+                            icon = Icons.Rounded.Shield,
+                            tint = colors.primary,
+                            size = 44.dp,
+                            iconSize = 22.dp
+                        )
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text("Gora", style = MaterialTheme.typography.headlineSmall)
@@ -113,12 +112,7 @@ fun AboutScreen(
             }
 
             // Privacy & Ads Disclosure (FR-MON-10)
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = colors.surface,
-                border = BorderStroke(1.dp, goraColors.cardBorder)
-            ) {
+            GoraCard {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Privacy & Advertising Disclosure", style = MaterialTheme.typography.titleMedium)
                     Text(
@@ -134,7 +128,7 @@ fun AboutScreen(
                     ).forEach { (label, url) ->
                         OutlinedButton(
                             onClick = { onOpenUrl(url) },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = MaterialTheme.shapes.small,
                             modifier = Modifier.fillMaxWidth().height(48.dp)
                         ) {
                             Text(label, modifier = Modifier.weight(1f))
@@ -145,12 +139,7 @@ fun AboutScreen(
             }
 
             // Open-source Licenses Registry
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = colors.surface,
-                border = BorderStroke(1.dp, goraColors.cardBorder)
-            ) {
+            GoraCard {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Bundled Open-Source Notices", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(4.dp))
@@ -170,7 +159,7 @@ fun AboutScreen(
             // Clear all data (FR-AND-10)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
+                shape = MaterialTheme.shapes.large,
                 color = colors.errorContainer.copy(alpha = 0.25f),
                 border = BorderStroke(1.dp, colors.error.copy(alpha = 0.4f))
             ) {
@@ -184,7 +173,7 @@ fun AboutScreen(
                     Button(
                         onClick = { showClearConfirm = true },
                         colors = ButtonDefaults.buttonColors(containerColor = colors.error),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("clear_all_data_button")
                     ) {
                         Icon(Icons.Rounded.DeleteForever, null, Modifier.size(18.dp))
