@@ -20,6 +20,12 @@ pub struct MasqueIdentity {
     pub cert_pem: String,
     /// PEM PKCS#8 private key matching the certificate.
     pub key_pem: String,
+    /// PEM P-256 public key of the MASQUE endpoint, returned by enrollment
+    /// (`config.peers[0].public_key`). Carried for future peer-pin
+    /// verification; the step-2 transport does NOT enforce it yet (it
+    /// verifies the peer certificate chain only).
+    #[serde(default)]
+    pub endpoint_pin_spki_pem: Option<String>,
 }
 
 /// One MASQUE connection profile, decoded from the JSON Kotlin builds in
