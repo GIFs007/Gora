@@ -21,9 +21,10 @@ pub struct MasqueIdentity {
     /// PEM PKCS#8 private key matching the certificate.
     pub key_pem: String,
     /// PEM P-256 public key of the MASQUE endpoint, returned by enrollment
-    /// (`config.peers[0].public_key`). Carried for future peer-pin
-    /// verification; the step-2 transport does NOT enforce it yet (it
-    /// verifies the peer certificate chain only).
+    /// (`config.peers[0].public_key`). Enforced by the step-4 transport:
+    /// the peer certificate is accepted only if its public-key SPKI
+    /// SHA-256 matches this pin (chain verification still runs first);
+    /// when absent, verification falls back to the chain only.
     #[serde(default)]
     pub endpoint_pin_spki_pem: Option<String>,
 }
