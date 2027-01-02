@@ -8,7 +8,6 @@ import android.net.NetworkRequest
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
-import android.system.Os
 import android.system.OsConstants
 import io.nekohasekai.libbox.ConnectionOwner
 import io.nekohasekai.libbox.InterfaceUpdateListener
@@ -77,11 +76,15 @@ class GoraPlatformInterface(
             return
         }
         runCatching {
-            // NOTE: ParcelFileDescriptor.fromFd(fd) would adopt (not duplicate)
-            // the fd, so closing it would close libbox's socket. Duplicate
-            // first with Os.dup so only the duplicate is closed.
-            ParcelFileDescriptor.adoptFd(Os.dup(fd)).use { dup ->
-                network.bindSocket(dup.fileDescriptor)
+            // NOTE: ParcelFileDescriptor.fromFd(fd) adopts the fd, so closing
+            // it would close libbox's socket. detachFd() in the finally block
+            // hands ownership back, so only the wrapper is closed.
+            val pfd = ParcelFileDescriptor.fromFd(fd)
+            try {
+                network.bindSocket(pfd.fileDescriptor)
+            } finally {
+                pfd.detachFd()
+                pfd.close()
             }
             VpnStateHub.logEvent("Socket fd=$fd protected + bound to active network")
         }.onFailure { e ->
