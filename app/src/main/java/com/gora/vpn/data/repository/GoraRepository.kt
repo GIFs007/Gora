@@ -11,6 +11,8 @@ import com.gora.vpn.data.model.RemoteConfig
 import com.gora.vpn.data.model.TraceInfo
 import com.gora.vpn.data.model.WarpAccount
 import com.gora.vpn.data.network.EndpointDefaults
+import com.gora.vpn.data.network.MasqueIdentity
+import com.gora.vpn.data.network.MasqueIdentityManager
 import com.gora.vpn.data.network.WarpApiClient
 import com.gora.vpn.data.preferences.GoraPreferences
 import com.gora.vpn.data.scanner.EndpointScanner
@@ -30,6 +32,22 @@ class GoraRepository(
 ) {
     val settingsFlow: Flow<AppSettings> = preferences.settingsFlow
     val warpAccountFlow: Flow<WarpAccount?> = preferences.warpAccountFlow
+
+    private val masqueIdentityManager by lazy {
+        MasqueIdentityManager(context, preferences, warpApi)
+    }
+
+    /**
+     * MASQUE identity for this WARP account (step 3): returns the stored
+     * identity, or enrolls a fresh P-256 identity first when none exists.
+     * Callers fall back to WireGuard on failure — enrollment must never
+     * fail the whole connect.
+     */
+    suspend fun ensureMasqueIdentity(account: WarpAccount): Result<MasqueIdentity> =
+        masqueIdentityManager.ensureIdentity(account)
+
+    /** Forget the MASQUE identity (WARP account cleared/rotated). */
+    suspend fun clearMasqueIdentity() = masqueIdentityManager.clearIdentity()
 
     val endpointsFlow: Flow<List<EndpointEntry>> = combine(
         preferences.cachedEndpointsFlow,
@@ -56,6 +74,9 @@ class GoraRepository(
                 "Saved WARP account incomplete (missing: ${missing.joinToString()}) — registering fresh"
             )
             preferences.clearWarpAccount()
+            // The MASQUE identity belongs to the old device id; a fresh
+            // account needs a fresh enrollment.
+            masqueIdentityManager.clearIdentity()
         }
         // Retries with backoff and a hard per-call timeout live inside
         // WarpApiClient.registerDevice(); one call here is enough and keeps
@@ -81,6 +102,7 @@ class GoraRepository(
 
     suspend fun rotateKeysAndReregister(): Result<WarpAccount> {
         preferences.clearWarpAccount()
+        masqueIdentityManager.clearIdentity()
         val registered = warpApi.registerDevice()
         registered.onSuccess { preferences.saveWarpAccount(it) }
         return registered
