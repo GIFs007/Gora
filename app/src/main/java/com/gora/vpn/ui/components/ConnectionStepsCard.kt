@@ -166,13 +166,8 @@ fun ConnectionStepsCard(
     val colors = MaterialTheme.colorScheme
     val goraColors = LocalGoraColors.current
 
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("connection_steps_card"),
-        shape = RoundedCornerShape(18.dp),
-        color = colors.surface,
-        border = BorderStroke(1.dp, goraColors.cardBorder)
+    GoraCard(
+        modifier = modifier.testTag("connection_steps_card")
     ) {
         Column(
             modifier = Modifier

@@ -173,6 +173,7 @@ fun SplitTunnelSheet(
 
             Button(
                 onClick = { onSave(mode, selected) },
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 20.dp)

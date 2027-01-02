@@ -49,7 +49,7 @@ fun AdMobBannerSlot(
                 .fillMaxWidth()
                 .height(50.dp),
             color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = RoundedCornerShape(10.dp)
+            shape = MaterialTheme.shapes.small
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 12.dp),
@@ -69,7 +69,7 @@ fun AdMobBannerSlot(
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.small,
         border = BorderStroke(1.dp, LocalGoraColors.current.cardBorder)
     ) {
         AndroidView(
@@ -103,14 +103,14 @@ fun NativeAdCard(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
         color = colors.surface,
         border = BorderStroke(1.dp, goraColors.cardBorder)
     ) {
         AndroidView(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(16.dp),
             factory = { ctx ->
                 val container = android.widget.LinearLayout(ctx).apply {
                     orientation = android.widget.LinearLayout.VERTICAL
