@@ -56,7 +56,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -80,6 +84,7 @@ import com.gora.vpn.ui.components.AdBannerSlot
 import com.gora.vpn.ui.theme.JetBrainsMonoFontFamily
 import com.gora.vpn.ui.theme.LocalGoraColors
 import com.gora.vpn.ui.util.FormatUtils
+import kotlinx.coroutines.delay
 
 /**
  * Minimalist, high-performance, flexible-aspect-ratio Home Screen:
@@ -117,6 +122,20 @@ fun HomeScreen(
         connectionState is VpnConnectionState.Scanning ||
         connectionState is VpnConnectionState.Reconnecting ||
         connectionState is VpnConnectionState.Disconnecting
+
+    // Elapsed time while registering, so a slow registration is visible
+    // instead of a silent endless spinner. Resets when leaving Registering.
+    val isRegistering = connectionState is VpnConnectionState.Registering
+    var registeringSeconds by remember { mutableStateOf(0) }
+    LaunchedEffect(isRegistering) {
+        registeringSeconds = 0
+        if (isRegistering) {
+            while (true) {
+                delay(1000)
+                registeringSeconds++
+            }
+        }
+    }
 
     BoxWithConstraints(
         modifier = modifier.fillMaxSize()
@@ -239,6 +258,27 @@ fun HomeScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = if (isConnected) checkColor else colors.onSurfaceVariant
                     )
+                }
+
+                // Elapsed registration time + Cancel, so the user is never
+                // stuck watching a silent spinner with no way out.
+                if (isRegistering) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.registering_elapsed, registeringSeconds),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
+                    )
+                    TextButton(
+                        onClick = onToggleVpn,
+                        modifier = Modifier.testTag("cancel_registering_button")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cancel),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.error
+                        )
+                    }
                 }
 
                 // One-tap recovery pill when degraded or errored (low user effort!)
