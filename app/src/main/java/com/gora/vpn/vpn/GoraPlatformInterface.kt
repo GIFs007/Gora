@@ -8,6 +8,7 @@ import android.net.NetworkRequest
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.system.Os
 import android.system.OsConstants
 import io.nekohasekai.libbox.ConnectionOwner
 import io.nekohasekai.libbox.InterfaceUpdateListener
@@ -64,6 +65,27 @@ class GoraPlatformInterface(
         val protected = vpnService.protect(fd)
         if (!protected) {
             VpnStateHub.logEvent("WARN: socket protect returned false for fd=$fd")
+            return
+        }
+        // Usque-style: also bind the socket to the active physical network.
+        // protect() alone is not enough on some ROMs (e.g. HyperOS): packets
+        // leave but replies never come back. bindSocket pins the fd to the
+        // live physical network so replies route back on it.
+        val network = connectivityManager.activeNetwork
+        if (network == null) {
+            VpnStateHub.logEvent("WARN: no active network to bind socket fd=$fd")
+            return
+        }
+        runCatching {
+            // NOTE: ParcelFileDescriptor.fromFd(fd) would adopt (not duplicate)
+            // the fd, so closing it would close libbox's socket. Duplicate
+            // first with Os.dup so only the duplicate is closed.
+            ParcelFileDescriptor.adoptFd(Os.dup(fd)).use { dup ->
+                network.bindSocket(dup.fileDescriptor)
+            }
+            VpnStateHub.logEvent("Socket fd=$fd protected + bound to active network")
+        }.onFailure { e ->
+            VpnStateHub.logEvent("WARN: bindSocket failed for fd=$fd: ${e.message}")
         }
     }
 
