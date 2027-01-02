@@ -1,5 +1,6 @@
 package com.gora.vpn.vpn
 
+import com.example.BuildConfig
 import com.gora.vpn.data.model.ActiveNetworkType
 import com.gora.vpn.data.model.ConnectivityCheckStatus
 import com.gora.vpn.data.model.ThroughputSample
@@ -112,15 +113,17 @@ object VpnStateHub {
     }
 
     /**
-     * Full shareable text: a dated header plus one `[HH:mm:ss] [LEVEL]
-     * message` line per entry, oldest first. Contains no keys, tokens,
+     * Full shareable text: a dated header (including the app version,
+     * so a shared log always proves which build produced it) plus one
+     * `[HH:mm:ss] [LEVEL] message` line per entry, oldest first.
+     * Contains no keys, tokens,
      * full account IDs, or IPs — see [DiagnosticLogEntry].
      */
     fun buildShareText(): String {
         val entries = _diagnosticEntries.value
         val now = synchronized(dateTimeFmt) { dateTimeFmt.format(Date()) }
         return buildString {
-            appendLine("Gora diagnostics — $now")
+            appendLine("Gora diagnostics — $now • app v${BuildConfig.VERSION_NAME}")
             appendLine("In-memory log, ${entries.size} entries (no keys, tokens, or IPs)")
             entries.forEach { appendLine(it.formatLine()) }
         }.trimEnd()

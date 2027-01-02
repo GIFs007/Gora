@@ -35,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.R
 import com.gora.vpn.data.model.AppSettings
 import com.gora.vpn.data.model.VpnStats
@@ -98,6 +99,10 @@ fun DiagnosticsScreen(
                     border = BorderStroke(1.dp, goraColors.cardBorder)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
+                        SummaryRow(
+                            label = "App version",
+                            value = BuildConfig.VERSION_NAME
+                        )
                         SummaryRow(
                             label = "Tunnel engine",
                             value = settings.tunnelEngine.label
