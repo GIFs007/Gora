@@ -260,7 +260,7 @@ class WarpApiClient {
      * Error for the whole registration step. The full text is written to the
      * Diagnostics log by GoraVpnService; the Home screen shows the first
      * part of it. A reset on every host means this network is interrupting
-     * the TLS connection to api.cloudflareclient.com (SNI/host filtering),
+     * the TLS connection to the registration hosts (SNI/host filtering),
      * so the message says so and suggests mobile data — retrying the same
      * host on the same network will keep failing the same way.
      */
@@ -270,7 +270,7 @@ class WarpApiClient {
         val detail = failures.joinToString("; ").take(300)
         return if (allReset) {
             "WARP registration failed: connection reset by this network on " +
-                "api.cloudflareclient.com (tried ${failures.size} endpoints). " +
+                "the registration hosts (tried ${failures.size} endpoints). " +
                 "Try mobile data or another Wi-Fi network. [$detail]"
         } else {
             "WARP registration failed: $detail"
@@ -547,13 +547,22 @@ class WarpApiClient {
         // not a registration host, so it is deliberately not listed here.
         // Extra version paths (v0a2223, v0a5641) are ones other clients use;
         // they help if Cloudflare stops answering one version, but they
-        // cannot help if the host itself is reset by the network — that case
-        // is reported as a reset so the user can switch networks.
+        // cannot help if the host itself is reset by the network. That is
+        // why api.devices.cloudflare.com is listed below as a fallback host
+        // (the same host MASQUE enrollment already falls back to) — if
+        // every host is reset, the failure is reported as a reset so the
+        // user can switch networks.
         private val REGISTRATION_URLS = listOf(
             "https://api.cloudflareclient.com/v0a2158",
             "https://api.cloudflareclient.com/v0a4005",
             "https://api.cloudflareclient.com/v0a2223",
-            "https://api.cloudflareclient.com/v0a5641"
+            "https://api.cloudflareclient.com/v0a5641",
+            // Fallback host: this network resets api.cloudflareclient.com,
+            // so try api.devices.cloudflare.com too — the same fallback
+            // host MASQUE enrollment already uses. v0a4471 is Usque's
+            // confirmed pairing; v0a2158 mirrors the primary version.
+            "https://api.devices.cloudflare.com/v0a4471",
+            "https://api.devices.cloudflare.com/v0a2158"
         )
         private const val TRACE_URL = "https://cloudflare.com/cdn-cgi/trace"
         private const val USER_AGENT = "okhttp/3.12.1"
