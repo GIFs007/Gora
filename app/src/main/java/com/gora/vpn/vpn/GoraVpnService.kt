@@ -311,9 +311,13 @@ class GoraVpnService : VpnService() {
                 accountResult.isFailure -> {
                     val err = accountResult.exceptionOrNull()
                     VpnStateHub.logEvent("WARP registration failed: ${err?.message}")
-                    val message = err?.message?.take(120)?.takeIf { it.isNotBlank() }
-                        ?.let { getString(R.string.error_registration_failed_with_reason, it) }
-                        ?: getString(R.string.error_registration_failed)
+                    val message = if (err?.message?.contains("reset", ignoreCase = true) == true) {
+                        getString(R.string.error_registration_reset)
+                    } else {
+                        err?.message?.take(120)?.takeIf { it.isNotBlank() }
+                            ?.let { getString(R.string.error_registration_failed_with_reason, it) }
+                            ?: getString(R.string.error_registration_failed)
+                    }
                     updateStateAndNotify(VpnConnectionState.Error(message))
                     stopForegroundSafely()
                     stopSelf()
