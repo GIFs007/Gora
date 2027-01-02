@@ -92,6 +92,16 @@ android {
     compose = true
     buildConfig = true
   }
+  // MASQUE engine (step 4): cargo-ndk writes libgora_masque.so per ABI
+  // into app/src/main/jniLibs/ — declare it explicitly so the .so files
+  // are packaged into the APK whenever they exist. When they do not
+  // exist (no Rust toolchain), the APK still builds and MASQUE reports
+  // "not ready" at runtime (WireGuard fallback).
+  sourceSets {
+    getByName("main") {
+      jniLibs.srcDirs("src/main/jniLibs")
+    }
+  }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {
     includeInApk = false
@@ -108,6 +118,31 @@ android {
     }
   }
 }
+
+// MASQUE engine (step 4): build libgora_masque.so with cargo-ndk before
+// the native libraries are merged into the APK. The script
+// (scripts/build-masque-android.sh) is graceful by design: if Rust,
+// cargo-ndk, or the NDK is missing it only warns and exits 0, so local
+// and AI Studio builds without a Rust toolchain keep working
+// (WireGuard-only APK). CI sets GORA_MASQUE_STRICT=1 so a missing
+// toolchain fails the release build instead of silently shipping
+// without MASQUE. The task is an Exec so a script failure fails the
+// Gradle build with the script's own error message.
+val buildMasqueEngine = tasks.register("buildMasqueEngine", Exec::class) {
+    description = "Build the Rust MASQUE engine (libgora_masque.so) per ABI with cargo-ndk; warns and skips if the Rust toolchain is absent."
+    group = "build"
+    workingDir = rootDir
+    commandLine("bash", "scripts/build-masque-android.sh")
+    // Re-run when the Rust sources or the script change.
+    inputs.dir("rust/masque-engine/src")
+    inputs.file("rust/masque-engine/Cargo.toml")
+    inputs.file("scripts/build-masque-android.sh")
+    outputs.dir("app/src/main/jniLibs")
+}
+// Hook into every variant's native-libs merge so the .so is built before
+// packaging, for both debug and release.
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("NativeLibs") }
+    .configureEach { dependsOn(buildMasqueEngine) }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
 // to match the convention used in Web projects.
